@@ -34,7 +34,7 @@
   },
   "scripts": {
     "test": "node scripts/test.mjs",
-    "test:runner": "node --test test/*.test.js",
+    "test:runner": "node --test",
     "examples": "node scripts/example-output.mjs",
     "scan": "node bin/dsh-purge-guard.js scan",
     "status": "node bin/dsh-purge-guard.js status"
