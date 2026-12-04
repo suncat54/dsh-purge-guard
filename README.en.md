@@ -266,7 +266,7 @@ Unknown keys fail at load, so a typo cannot silently disable a protection.
 
 ```bash
 npm test            # scripts/test.mjs (single process, sandbox friendly)
-npm run test:runner # node --test test/
+npm run test:runner # node --test test/*.test.js
 ```
 
 ## License

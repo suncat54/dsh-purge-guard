@@ -354,7 +354,7 @@ docs/THREAT-MODEL.md, docs/SIGNATURES.md
 
 ```bash
 npm test            # node scripts/test.mjs（单进程，沙箱友好）
-npm run test:runner # node --test test/（每文件一个子进程）
+npm run test:runner # node --test test/*.test.js（每文件一个子进程）
 ```
 
 ## 10. 许可

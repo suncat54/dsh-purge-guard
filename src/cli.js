@@ -62,7 +62,7 @@ function parseArgv(argv) {
   const positionals = []
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]
-    if (token.startsWith('--')) {
+    if (token.startsWith('--') || token.startsWith('-')) {
       const [key, inline] = token.split('=', 2)
       if (inline !== undefined) {
         values[key] = values[key] === undefined ? inline : [].concat(values[key], inline)
@@ -137,11 +137,11 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   }
 
   const command = parsed.positionals[0] ?? 'status'
-  if (command === 'help' || command === '--help' || command === '-h') {
+  if (command === 'help' || parsed.flags.has('--help') || parsed.flags.has('-h')) {
     write(HELP)
     return EXIT.OK
   }
-  if (command === 'version' || command === '--version' || command === '-v') {
+  if (command === 'version' || parsed.flags.has('--version') || parsed.flags.has('-v')) {
     write('dsh-purge-guard 0.1.0')
     return EXIT.OK
   }

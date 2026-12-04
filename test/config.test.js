@@ -56,6 +56,15 @@ test('the CLI reports findings with exit code 1 and clean installs with 0', asyn
   }
 })
 
+test('version and help flags short-circuit before any scan touches the disk', async () => {
+  for (const argv of [['--version'], ['-v'], ['--help'], ['-h']]) {
+    const out = []
+    const code = await main(argv, { stdout: (text) => out.push(text), stderr: (text) => out.push(text) })
+    assert.equal(code, EXIT.OK, `${argv.join(' ')} exits 0`)
+    assert.ok(out.length > 0, `${argv.join(' ')} prints output`)
+  }
+})
+
 test('the CLI rejects an unknown command without touching the disk', async () => {
   const errors = []
   const code = await main(['frobnicate', '--quiet'], {

@@ -1,8 +1,8 @@
 /**
  * In-process test runner.
  *
- * `node --test test/` spawns one child per file, which some sandboxes refuse
- * (spawn EPERM) and which costs a process per file on every run. Importing the
+ * `node --test test/*.test.js` spawns one child per file, which some sandboxes
+ * refuse (spawn EPERM) and which costs a process per file on every run. Importing the
  * files into one process keeps `node:test` semantics and needs no child.
  */
 

@@ -26,7 +26,7 @@ jobs:
         run: node scripts/test.mjs
 
       - name: Test (node test runner)
-        run: node --test test/
+        run: node --test test/*.test.js
 
       - name: CLI smoke
         shell: bash
