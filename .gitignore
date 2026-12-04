@@ -1,0 +1,29 @@
+# Node
+node_modules/
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+.npm/
+.pnpm-store/
+
+# Guard state produced by local runs
+purge-guard/
+*.isolate.js
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local verification output
+*.jsonl
+daily.json
+coverage/
+# Packed artefacts
+*.tgz

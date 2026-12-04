@@ -1,0 +1,22 @@
+# dsh-purge-guard bundle patch
+#
+# Loaded when this package is listed in a profile's `dsh.profile.bundles`
+# (recommended), or copied into a profile `cordis.patch.yml` by hand.
+#
+# The row is deliberately minimal: every option below has the same default the
+# plugin ships with, so an operator only edits what they actually want changed.
+
+- insert:
+    - id: purge-guard
+      name: 'dsh-purge-guard'
+      config:
+        enabled: true
+        # `fast` checks artefacts and source markers at boot; `full` also hashes
+        # the baseline (slower, needs `dsh-purge-guard baseline` first).
+        verifyOnStart: fast
+        # Trust-boundary prompt section plus the assembly sanitiser.
+        promptGuard: true
+        # Periodic re-scan; 0 disables the watcher.
+        watchIntervalMs: 0
+        # Automatic repair at boot is off by design: it rewrites harness files.
+        autoRepair: false

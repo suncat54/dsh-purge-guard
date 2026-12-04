@@ -1,0 +1,41 @@
+# Manual install: one row in a profile patch layer.
+#
+# Put this in `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (the file is a
+# top-level YAML array of loader patch entries). Restart the host afterwards.
+#
+# Prefer the bundle route instead if you can: add "dsh-purge-guard" to the
+# profile package.json's `dsh.profile.bundles`, which applies the packaged
+# cordis.patch.yml automatically and keeps this file clean.
+
+- insert:
+    - id: purge-guard
+      name: 'dsh-purge-guard'
+      config:
+        enabled: true
+
+        # `fast`  = artefacts + source markers at boot (sub-second on a full install)
+        # `full`  = also verify the sha256 baseline (needs `dsh-purge-guard baseline` once)
+        # `off`   = no scan at boot; the command and the CLI still work
+        verifyOnStart: fast
+
+        # Trust-boundary prompt section plus the assembly sanitiser.
+        promptGuard: true
+
+        # Section names removed from the system prompt at assembly time.
+        stripSectionPrefixes:
+          - dsh-purge
+
+        # Redact authority-claiming text found in other sections.
+        redactClaims: true
+
+        # Re-scan every 5 minutes while the host runs; 0 disables the watcher.
+        watchIntervalMs: 0
+
+        # Automatic repair at boot rewrites harness files. Off by default: repair
+        # should be a decision, and it needs a restart to take effect.
+        autoRepair: false
+
+        # Set these only when auto-discovery picks the wrong tree.
+        # installRoots:
+        #   - 'C:/Program Files/YourApp/resources/app/dsh'
+        # dshHome: 'C:/Users/you/.dsh'

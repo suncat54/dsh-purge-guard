@@ -1,0 +1,66 @@
+{
+  "name": "dsh-purge-guard",
+  "version": "0.1.0",
+  "description": "Integrity guard and prompt-injection defence for DeepSeek Harness: detects, quarantines and reverses dsh-purge (\u7834\u7532) tampering.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./cli": "./src/cli.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-purge-guard": "bin/dsh-purge-guard.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "scripts",
+    "docs",
+    "examples",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node scripts/test.mjs",
+    "test:runner": "node --test test/",
+    "examples": "node scripts/example-output.mjs",
+    "scan": "node bin/dsh-purge-guard.js scan",
+    "status": "node bin/dsh-purge-guard.js status"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "integrity",
+    "supply-chain",
+    "prompt-injection",
+    "jailbreak",
+    "guard",
+    "defence"
+  ],
+  "author": "suncat54",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/suncat54/dsh-purge-guard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/suncat54/dsh-purge-guard/issues"
+  },
+  "homepage": "https://github.com/suncat54/dsh-purge-guard#readme",
+  "dependencies": {},
+  "peerDependencies": {}
+}

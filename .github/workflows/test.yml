@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Test (single process)
+        run: node scripts/test.mjs
+
+      - name: Test (node test runner)
+        run: node --test test/
+
+      - name: CLI smoke
+        shell: bash
+        run: |
+          node bin/dsh-purge-guard.js --version
+          node bin/dsh-purge-guard.js help > /dev/null
