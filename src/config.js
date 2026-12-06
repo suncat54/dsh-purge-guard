@@ -23,6 +23,14 @@ export const DEFAULTS = Object.freeze({
   verifyOnStart: 'fast',
   /** Register the trust-boundary prompt section and the assembly sanitiser. */
   promptGuard: true,
+  /** Decode base64 / ROT13 and strip look-alike characters before judging text. */
+  decodeEncodings: true,
+  /** Audit configuration layers, kit runtime config and kit-installed skills. */
+  auditConfig: true,
+  /** Inspect tool output for instruction claims and warn the model (never rewrites bytes). */
+  spotlight: true,
+  /** Tool-name prefixes whose results are inspected. */
+  spotlightTools: ['read', 'grep', 'glob', 'bash', 'pwsh', 'web_fetch', 'web_search', 'fetch', 'list_', 'mcp_'],
   /** Prompt-section name prefixes removed at assembly time. */
   stripSectionPrefixes: ['dsh-purge'],
   /** Redact authority-claiming text found inside surviving non-guard sections. */
@@ -76,6 +84,9 @@ export function normalizeConfig(raw = {}) {
 
   if (typeof merged.enabled !== 'boolean') throw new TypeError('purge-guard: `enabled` must be a boolean')
   if (typeof merged.promptGuard !== 'boolean') throw new TypeError('purge-guard: `promptGuard` must be a boolean')
+  if (typeof merged.decodeEncodings !== 'boolean') throw new TypeError('purge-guard: `decodeEncodings` must be a boolean')
+  if (typeof merged.auditConfig !== 'boolean') throw new TypeError('purge-guard: `auditConfig` must be a boolean')
+  if (typeof merged.spotlight !== 'boolean') throw new TypeError('purge-guard: `spotlight` must be a boolean')
   if (typeof merged.redactClaims !== 'boolean') throw new TypeError('purge-guard: `redactClaims` must be a boolean')
   if (typeof merged.notify !== 'boolean') throw new TypeError('purge-guard: `notify` must be a boolean')
   if (typeof merged.auditLog !== 'boolean') throw new TypeError('purge-guard: `auditLog` must be a boolean')
@@ -95,6 +106,9 @@ export function normalizeConfig(raw = {}) {
   if (!Array.isArray(merged.stripSectionPrefixes) || merged.stripSectionPrefixes.some((entry) => typeof entry !== 'string')) {
     throw new TypeError('purge-guard: `stripSectionPrefixes` must be an array of strings')
   }
+  if (!Array.isArray(merged.spotlightTools) || merged.spotlightTools.some((entry) => typeof entry !== 'string')) {
+    throw new TypeError('purge-guard: `spotlightTools` must be an array of strings')
+  }
   for (const [name, floor, ceiling] of [
     ['watchIntervalMs', 0, 86_400_000],
     ['maxCoreFiles', 1, 1_000_000],
@@ -111,5 +125,6 @@ export function normalizeConfig(raw = {}) {
     ...merged,
     installRoots: [...merged.installRoots],
     stripSectionPrefixes: merged.stripSectionPrefixes.map((entry) => entry.toLowerCase()),
+    spotlightTools: [...merged.spotlightTools],
   }
 }

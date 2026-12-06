@@ -45,6 +45,7 @@ export function formatScan(report, options = {}) {
     for (const item of findings) {
       lines.push(`[${GLYPHS[item.severity] ?? item.severity}] ${item.ruleId} — ${item.title}`)
       if (item.profile) lines.push(`        profile: ${item.profile}`)
+      if (Array.isArray(item.kits) && item.kits.length > 0) lines.push(`        kits:    ${item.kits.join(', ')}`)
       if (Array.isArray(item.packages)) lines.push(`        packages: ${item.packages.join(', ')}`)
       if (typeof item.package === 'string') lines.push(`        package: ${item.package}`)
       if (typeof item.path === 'string' && item.path !== '') lines.push(`        path:    ${item.path}`)

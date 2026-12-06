@@ -1,0 +1,13 @@
+# Normalise line endings across the three platforms this package runs on.
+# Source, docs and configuration are LF; the Windows helper keeps CRLF so it
+# runs under older PowerShell hosts without a UTF-16/BOM surprise.
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.tgz binary
+*.zip binary

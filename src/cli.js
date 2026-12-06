@@ -10,7 +10,7 @@ import { createGuard } from './index.js'
 import { verifyBaseline } from './manifest.js'
 import { formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
 import { createLogger } from './log.js'
-import { defaultLogPath } from './paths.js'
+import { defaultLogPath, looksLikeScratchRepair } from './paths.js'
 import { toPosix } from './util.js'
 
 /** Flags that consume the following token as their value. */
@@ -42,6 +42,7 @@ Options:
   --quarantine <path> quarantine root for repair
   --full              verify baseline hashes as well (status/scan)
   --dry-run           plan a repair or revert without writing
+  --force             repair even when every install root is a scratch directory
   --with-bundle-cache repair also moves $DSH_HOME/dsh-purge-community away
   --verbose           print every path a finding names
   --quiet             suppress the audit log
@@ -62,7 +63,7 @@ function parseArgv(argv) {
   const positionals = []
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]
-    if (token.startsWith('--') || token.startsWith('-')) {
+    if (token.startsWith('--')) {
       const [key, inline] = token.split('=', 2)
       if (inline !== undefined) {
         values[key] = values[key] === undefined ? inline : [].concat(values[key], inline)
@@ -137,12 +138,12 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   }
 
   const command = parsed.positionals[0] ?? 'status'
-  if (command === 'help' || parsed.flags.has('--help') || parsed.flags.has('-h')) {
+  if (command === 'help' || parsed.flags.has('--help') || command === '-h') {
     write(HELP)
     return EXIT.OK
   }
-  if (command === 'version' || parsed.flags.has('--version') || parsed.flags.has('-v')) {
-    write('dsh-purge-guard 0.1.0')
+  if (command === 'version' || parsed.flags.has('--version') || command === '-v') {
+    write('dsh-purge-guard 0.2.0')
     return EXIT.OK
   }
 
@@ -193,6 +194,24 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     }
 
     if (command === 'repair') {
+      // A repair pointed at a scratch tree while the harness home is the real one
+      // quarantines the user's real files and restores nothing: refuse unless the
+      // operator says they meant it.
+      if (!dryRun && !parsed.flags.has('--force') && looksLikeScratchRepair(guard.state.roots, guard.state.dshHome)) {
+        writeError([
+          'dsh-purge-guard: refusing to repair.',
+          '',
+          `  install roots: ${guard.state.roots.map((root) => toPosix(root)).join(', ')}`,
+          `  harness home:  ${toPosix(guard.state.dshHome)}`,
+          '',
+          'Every install root is a scratch directory while the harness home is real:',
+          'this run would quarantine your real prompt file and presets and restore nothing useful.',
+          '',
+          '  Pass --home <dir> to target the fixture that owns those roots, or --force to proceed anyway.',
+          '  --dry-run is always allowed.',
+        ].join('\n'))
+        return EXIT.USAGE
+      }
       const result = await guard.repair({
         dryRun,
         quarantineBundleCache: parsed.flags.has('--with-bundle-cache'),

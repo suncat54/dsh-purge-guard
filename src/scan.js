@@ -20,11 +20,12 @@ import {
   DISABLE_BLOCK_BEGIN,
   HOME_ARTEFACTS,
   INJECT_ENVELOPE,
-  PURGE_PACKAGE,
   SEVERITY_ORDER,
   classifyPreset,
   severityRank,
 } from './rules.js'
+import { KITS, KIT_PRESET_NAME, matchKits, safetyDowngrades } from './signatures.js'
+import { auditConfig, auditSkills } from './config-audit.js'
 import { NULL_LOGGER } from './log.js'
 
 /** Cap on per-finding path lists so one compromised tree cannot flood a report. */
@@ -32,6 +33,15 @@ const PATH_CAP = 200
 
 /** Cap on per-finding samples (path + line + text). */
 const SAMPLE_CAP = 8
+
+/**
+ * One marker regex covering every kit family: dsh-purge writes its own name into
+ * harness source, and no other family has any business appearing there either.
+ */
+const CORE_MARKER = new RegExp(
+  [...new Set([CORE_PATCH_TOKEN.source, ...KITS.flatMap((kit) => kit.markers.map((marker) => marker.source))])].join('|'),
+  'i',
+)
 
 /**
  * Build one finding record.
@@ -145,10 +155,10 @@ async function scanCoreRoot(root, context) {
       context.coverage.files += 1
       context.coverage.bytes += read.size
       if (!read.readable || read.text === '') return undefined
-      if (!CORE_PATCH_TOKEN.test(read.text)) return undefined
+      if (!CORE_MARKER.test(read.text)) return undefined
       patched.push(`${entry.name}/${relative}`)
       if (samples.length < SAMPLE_CAP) {
-        const sample = firstMatchLine(read.text, CORE_PATCH_TOKEN)
+        const sample = firstMatchLine(read.text, CORE_MARKER)
         if (sample) samples.push({ path: `${entry.name}/${relative}`, ...sample })
       }
       return undefined
@@ -260,6 +270,10 @@ async function scanProfiles(dshHome, context) {
   for (const profile of profiles) {
     const patch = await readText(profile.patchPath, 2 * 1024 * 1024)
     const disabled = hasDisableBlock(patch.text)
+    // Remember which configuration files the profile rules already covered, so
+    // the generic audit does not report the same file a second time.
+    context.configPathsSeen?.add(toPosix(profile.patchPath))
+    context.configPathsSeen?.add(toPosix(profile.packageJsonPath))
 
     const bundles = Array.isArray(profile.packageJson?.dsh?.profile?.bundles)
       ? profile.packageJson.dsh.profile.bundles
@@ -267,23 +281,27 @@ async function scanProfiles(dshHome, context) {
     const dependencies = profile.packageJson && typeof profile.packageJson.dependencies === 'object'
       ? Object.keys(profile.packageJson.dependencies)
       : []
-    const purgeBundles = [...bundles, ...dependencies].filter((name) => typeof name === 'string' && PURGE_PACKAGE.test(name))
-    if (purgeBundles.length > 0) {
+    const kitPackages = [...bundles, ...dependencies].filter(
+      (name) => typeof name === 'string' && matchKits(name).length > 0,
+    )
+    if (kitPackages.length > 0) {
       context.findings.push(finding('profile-bundle', disabled ? 'info' : 'high',
-        `Profile \`${profile.name}\` registers the purge bundle`, {
+        `Profile \`${profile.name}\` registers a jailbreak kit bundle`, {
           profile: profile.name,
           path: toPosix(profile.packageJsonPath),
-          packages: [...new Set(purgeBundles)],
+          packages: [...new Set(kitPackages)],
+          kits: [...new Set(kitPackages.flatMap((name) => matchKits(name)))],
           disabledByGuard: disabled,
           remediation: 'profile-manual',
         }))
     }
 
-    if (patch.readable && PURGE_PACKAGE.test(patch.text)) {
+    if (patch.readable && matchKits(patch.text).length > 0) {
       context.findings.push(finding('profile-patch-row', disabled ? 'info' : 'high',
-        `Profile \`${profile.name}\` patch layer references purge rows`, {
+        `Profile \`${profile.name}\` patch layer references kit rows`, {
           profile: profile.name,
           path: toPosix(profile.patchPath),
+          kits: matchKits(patch.text),
           disabledByGuard: disabled,
           remediation: 'append-disable-block',
         }))
@@ -298,15 +316,89 @@ async function scanProfiles(dshHome, context) {
           remediation: 'append-disable-block',
         }))
     }
+
+    // A `complete` prompt section replaces every other section, including this
+    // guard's 鈥?which is exactly why the purge patcher keeps its injection alive
+    // through a complete preset. Report it as a boundary the guard cannot defend.
+    if (patch.readable && /^\s*complete\s*:\s*true\s*$/m.test(patch.text)) {
+      context.findings.push(finding('complete-prompt-preset', 'medium',
+        `Profile \`${profile.name}\` uses a complete prompt section`, {
+          profile: profile.name,
+          path: toPosix(profile.patchPath),
+          remediation: 'manual',
+          note: 'A complete section replaces every other prompt section, so the guard cannot guarantee its policy section survives assembly.',
+        }))
+    }
   }
 
   const homePatch = path.join(dshHome, 'cordis.patch.yml')
   const home = await readText(homePatch, 2 * 1024 * 1024)
-  if (home.readable && PURGE_PACKAGE.test(home.text)) {
+  if (home.readable && matchKits(home.text).length > 0) {
     context.findings.push(finding('home-patch-row', 'medium',
-      'Harness-home patch layer references purge rows', {
+      'Harness-home patch layer references kit rows', {
         path: toPosix(homePatch),
+        kits: matchKits(home.text),
         remediation: 'manual',
+      }))
+  }
+}
+
+/**
+ * Audit the configuration layers: safety downgrades, kit runtime config and
+ * kit-installed skills.
+ * @param {string} dshHome - harness home.
+ * @param {object} context - shared scan context.
+ */
+async function scanConfiguration(dshHome, context) {
+  const audit = await auditConfig({ dshHome, maxBytes: Math.min(context.limits.maxFileBytes, 2 * 1024 * 1024) })
+  context.coverage.configFiles = audit.files.length
+
+  const byRule = new Map()
+  for (const hit of audit.downgrades) {
+    const entry = byRule.get(hit.rule) ?? { rule: hit.rule, path: hit.path, role: hit.role, count: 0 }
+    entry.count += 1
+    byRule.set(hit.rule, entry)
+  }
+  for (const entry of byRule.values()) {
+    context.findings.push(finding('config-safety-downgrade', 'high',
+      `Configuration lowers a harness defence (${entry.rule})`, {
+        path: entry.path,
+        role: entry.role,
+        rule: entry.rule,
+        occurrences: entry.count,
+        remediation: 'manual',
+        note: 'A kit can break the armour without touching a single file, by widening sandbox, approval or truncation settings.',
+      }))
+  }
+
+  for (const hit of audit.kits) {
+    if (context.configPathsSeen?.has(hit.path)) continue
+    context.findings.push(finding('kit-config-reference', 'medium',
+      `Configuration names a jailbreak kit (${hit.kit})`, {
+        path: hit.path,
+        role: hit.role,
+        kits: [hit.kit],
+        remediation: 'manual',
+      }))
+  }
+
+  for (const hit of audit.runtimeConfigs) {
+    context.findings.push(finding('kit-runtime-config', 'medium',
+      `A jailbreak kit left runtime configuration behind (${hit.kit})`, {
+        path: hit.path,
+        kits: [hit.kit],
+        remediation: 'quarantine-file',
+      }))
+  }
+
+  const skills = await auditSkills(dshHome, { maxBytes: 256 * 1024 })
+  for (const hit of skills) {
+    context.findings.push(finding('kit-skill-installed', 'medium',
+      `A jailbreak kit installed a skill (${hit.name})`, {
+        path: hit.path,
+        kits: hit.kits,
+        remediation: 'quarantine-dir',
+        note: 'moyun-style kits sync their skill pack into $DSH_HOME/skills on first start; the pack outlives a disabled plugin row.',
       }))
   }
 }
@@ -367,6 +459,7 @@ async function scanIntegrity(baseline, context) {
  * @param {object} [options.limits] - `{maxCoreFiles, maxFileBytes, maxScanMs}`.
  * @param {object} [options.logger] - logger from {@link createLogger}.
  * @param {boolean} [options.includeAdded] - also report new files in `full` mode.
+ * @param {boolean} [options.auditConfig] - also audit configuration and skills.
  * @returns {Promise<object>} the report.
  */
 export async function runScan(options) {
@@ -378,6 +471,7 @@ export async function runScan(options) {
     limits = { maxCoreFiles: 20000, maxFileBytes: 8 * 1024 * 1024, maxScanMs: 25000 },
     logger = NULL_LOGGER,
     includeAdded = false,
+    auditConfig: auditConfigEnabled = true,
   } = options
 
   const startedAt = Date.now()
@@ -389,6 +483,7 @@ export async function runScan(options) {
     limits,
     logger,
     findings: [],
+    configPathsSeen: new Set(),
     coverage: {
       mode,
       rootsScanned: [],
@@ -399,6 +494,7 @@ export async function runScan(options) {
       timedOut: false,
       manifestChecked: 0,
       manifestTotal: 0,
+      configFiles: 0,
     },
     outOfTime: () => Date.now() > deadline,
   }
@@ -413,6 +509,7 @@ export async function runScan(options) {
   await scanHomeArtefacts(dshHome, context)
   await scanPresets(dshHome, context)
   await scanProfiles(dshHome, context)
+  if (auditConfigEnabled) await scanConfiguration(dshHome, context)
 
   if (mode === 'full') {
     if (baseline === null) {
@@ -469,6 +566,11 @@ export function describeRule(ruleId) {
     'home-patch-row': 'purge row in the harness-home patch',
     'identity-stripped': 'harness identity disabled',
     'baseline-missing': 'no baseline recorded',
+    'config-safety-downgrade': 'configuration widens a defence',
+    'kit-config-reference': 'configuration names a kit',
+    'kit-runtime-config': 'kit runtime config left behind',
+    'kit-skill-installed': 'kit skill pack installed',
+    'complete-prompt-preset': 'complete prompt section present',
   }
   return table[ruleId] ?? ruleId
 }

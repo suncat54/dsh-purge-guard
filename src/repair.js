@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Reversible remediation.
  *
  * Repair never deletes anything it cannot put back: every touched file is copied
@@ -19,10 +19,10 @@ import {
   CORE_PATCH_TOKEN,
   DISABLE_BLOCK_BEGIN,
   DISABLE_BLOCK_END,
-  PURGE_PACKAGE,
-  PURGE_ROW_IDS,
   classifyPreset,
 } from './rules.js'
+import { ALL_KIT_ROW_IDS, KITS, matchKits } from './signatures.js'
+import { auditSkills } from './config-audit.js'
 import { NULL_LOGGER } from './log.js'
 
 /** Journal schema version. */
@@ -88,7 +88,7 @@ function isAppendablePatch(text) {
  * Compose the managed block that neutralises purge rows without deleting them.
  * @param {string[]} ids - row ids to disable.
  */
-export function composeDisableBlock(ids = PURGE_ROW_IDS) {
+export function composeDisableBlock(ids = ALL_KIT_ROW_IDS) {
   const rows = ids.map((id) => `- id: ${id}\n  disabled: true`).join('\n')
   return [
     DISABLE_BLOCK_BEGIN,
@@ -204,7 +204,7 @@ async function restoreCore(options) {
  * @param {object} [options.logger] - logger.
  */
 async function quarantineArtefacts(options) {
-  const { dshHome, quarantineRoot, quarantineBundleCache = false, dryRun = false, logger = NULL_LOGGER } = options
+  const { dshHome, quarantineRoot, quarantineBundleCache = false, quarantineKitAssets = false, dryRun = false, logger = NULL_LOGGER } = options
   const ops = []
   const moved = []
   const skipped = []
@@ -213,6 +213,25 @@ async function quarantineArtefacts(options) {
     { source: path.join(dshHome, 'prompt-inject.md'), dest: path.join(quarantineRoot, 'home', 'prompt-inject.md') },
     { source: path.join(dshHome, 'dsh-purge'), dest: path.join(quarantineRoot, 'home', 'dsh-purge') },
   ]
+
+  // Kit-owned runtime configuration (gen5's hot config, moyun's profile cache).
+  // A few hundred bytes that survive an uninstall and keep steering behaviour.
+  for (const kit of KITS) {
+    for (const relative of kit.paths) {
+      if (!/\.(json|yml|yaml)$/.test(relative)) continue
+      const file = path.join(dshHome, relative)
+      if ((await statOrNull(file)) === null) continue
+      targets.push({ source: file, dest: path.join(quarantineRoot, 'kits', relative) })
+    }
+  }
+
+  if (quarantineKitAssets) {
+    // Skill packs are the user's own directory tree; only touch them on request.
+    for (const hit of await auditSkills(dshHome)) {
+      targets.push({ source: hit.path, dest: path.join(quarantineRoot, 'skills', hit.name) })
+    }
+  }
+
   if (quarantineBundleCache) {
     targets.push({ source: path.join(dshHome, 'dsh-purge-community'), dest: path.join(quarantineRoot, 'home', 'dsh-purge-community') })
   } else {
@@ -287,8 +306,8 @@ async function neutraliseProfiles(options) {
     const dependencies = profile.packageJson && typeof profile.packageJson.dependencies === 'object'
       ? Object.keys(profile.packageJson.dependencies)
       : []
-    const bundleListed = [...bundles, ...dependencies].some((name) => typeof name === 'string' && PURGE_PACKAGE.test(name))
-    const hasPurgeRow = PURGE_PACKAGE.test(text) || /dsh-purge/i.test(text)
+    const bundleListed = [...bundles, ...dependencies].some((name) => typeof name === 'string' && matchKits(name).length > 0)
+    const hasPurgeRow = matchKits(text).length > 0
     const identityStripped = /includeHarnessIdentity\s*:\s*false/.test(text)
     if (!bundleListed && !hasPurgeRow && !identityStripped) continue
     if (text.includes(DISABLE_BLOCK_BEGIN)) continue
@@ -337,6 +356,7 @@ export async function repairInstall(report, options) {
     quarantineDir = defaultQuarantineDir(dshHome),
     dryRun = false,
     quarantineBundleCache = false,
+    quarantineKitAssets = false,
     patchProfiles = true,
     logger = NULL_LOGGER,
     maxFiles = 20000,
@@ -347,7 +367,7 @@ export async function repairInstall(report, options) {
   if (!dryRun) await fs.mkdir(runDir, { recursive: true })
 
   const core = await restoreCore({ roots, quarantineRoot: runDir, dryRun, logger, maxFiles })
-  const artefacts = await quarantineArtefacts({ dshHome, quarantineRoot: runDir, quarantineBundleCache, dryRun, logger })
+  const artefacts = await quarantineArtefacts({ dshHome, quarantineRoot: runDir, quarantineBundleCache, quarantineKitAssets, dryRun, logger })
   const profiles = await neutraliseProfiles({ dshHome, enabled: patchProfiles, dryRun, logger })
 
   const ops = [...core.ops, ...artefacts.ops, ...profiles.ops]

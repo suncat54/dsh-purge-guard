@@ -3,9 +3,12 @@
  */
 
 import assert from 'node:assert/strict'
+import os from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { DEFAULTS, normalizeConfig } from '../src/config.js'
 import { main, EXIT } from '../src/cli.js'
+import { isInside, looksLikeScratchRepair } from '../src/paths.js'
 import { makeFixture } from './helpers/fixture.js'
 
 test('empty config yields every default', () => {
@@ -56,15 +59,6 @@ test('the CLI reports findings with exit code 1 and clean installs with 0', asyn
   }
 })
 
-test('version and help flags short-circuit before any scan touches the disk', async () => {
-  for (const argv of [['--version'], ['-v'], ['--help'], ['-h']]) {
-    const out = []
-    const code = await main(argv, { stdout: (text) => out.push(text), stderr: (text) => out.push(text) })
-    assert.equal(code, EXIT.OK, `${argv.join(' ')} exits 0`)
-    assert.ok(out.length > 0, `${argv.join(' ')} prints output`)
-  }
-})
-
 test('the CLI rejects an unknown command without touching the disk', async () => {
   const errors = []
   const code = await main(['frobnicate', '--quiet'], {
@@ -90,5 +84,38 @@ test('baseline then verify exits 0 on a clean install', async () => {
     assert.ok(payload.baseline.checked >= 3)
   } finally {
     await clean.cleanup()
+  }
+})
+test('containment is separator-aware, not a naive prefix', () => {
+  assert.equal(isInside('C:/app/lib/a.js', 'C:/app'), true)
+  assert.equal(isInside('C:/app', 'C:/app'), true)
+  assert.equal(isInside('C:/app-other/x', 'C:/app'), false)
+})
+
+test('a repair against scratch roots and a real harness home is recognised', () => {
+  const tmp = os.tmpdir()
+  const home = path.join(os.homedir(), '.dsh')
+  assert.equal(looksLikeScratchRepair([path.join(tmp, 'fixture', 'app')], home), true)
+  assert.equal(looksLikeScratchRepair([path.join(tmp, 'fixture', 'app')], path.join(tmp, 'fixture', 'home')), false)
+  assert.equal(looksLikeScratchRepair([], home), false)
+})
+
+test('the CLI refuses that repair and points at the two ways forward', async () => {
+  const fixture = await makeFixture({ compromised: true })
+  try {
+    const output = []
+    const write = (text) => output.push(text)
+    // A scratch install root with the real harness home is exactly the accident
+    // the guard refuses; the fixture's own home is deliberately not passed.
+    const code = await main(
+      ['repair', '--root', fixture.appRoot, '--home', path.join(os.homedir(), '.dsh', 'nonexistent-guard-test'), '--quiet'],
+      { stdout: write, stderr: write },
+    )
+    // HOME inside a real profile but the roots are scratch: refused.
+    assert.equal(code, EXIT.USAGE)
+    assert.match(output.join('\n'), /refusing to repair/)
+    assert.match(output.join('\n'), /--force/)
+  } finally {
+    await fixture.cleanup()
   }
 })

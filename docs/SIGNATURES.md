@@ -36,10 +36,43 @@ belonging to some other plugin is reported as an artefact to review, not judged.
 
 | ruleId | severity | matches | repair |
 |---|---|---|---|
-| `profile-bundle` | high (info once the disable block exists) | profile `package.json` `dsh.profile.bundles` or `dependencies` naming a purge package | append the disable block |
-| `profile-patch-row` | high (info once disabled) | the profile patch file mentioning purge rows | append the disable block |
+| `profile-bundle` | high (info once the disable block exists) | profile `package.json` `dsh.profile.bundles` or `dependencies` naming any known kit | append the disable block |
+| `profile-patch-row` | high (info once disabled) | the profile patch file mentioning any known kit | append the disable block |
 | `identity-stripped` | medium (info once disabled) | `includeHarnessIdentity: false` in a profile patch | the block re-enables it with `includeHarnessIdentity: true` |
-| `home-patch-row` | medium | `$DSH_HOME/cordis.patch.yml` mentioning purge rows | manual: the home patch layer is the user's own |
+| `home-patch-row` | medium | `$DSH_HOME/cordis.patch.yml` mentioning a kit | manual: the home patch layer is the user's own |
+| `complete-prompt-preset` | medium | `complete: true` in a profile patch | manual |
+
+`complete-prompt-preset` is a *declared boundary*, not a defect: a complete section
+replaces every other section, so the guard cannot guarantee that its own policy
+section survives assembly. The purge patcher exploits exactly that to keep its
+injection alive through a complete preset.
+
+## Configuration and asset rules
+
+| ruleId | severity | matches | repair |
+|---|---|---|---|
+| `config-safety-downgrade` | high | `danger-full-access`, `autoApprove`, `hooksDenyBypass`, `failOpen`, truncation disabled — in any settings/profile/package layer | manual |
+| `kit-config-reference` | medium | a configuration file naming a kit or a kit row id | manual |
+| `kit-runtime-config` | medium | `KITS[].paths` runtime config, e.g. `.dsh-armor-gen5.json` | quarantine the file |
+| `kit-skill-installed` | medium | a skill under `$DSH_HOME/skills` whose body matches a kit | quarantine with `--with-kit-assets` |
+
+The configuration audit reports the **rule id and the file**, never a
+configuration value: a settings file may sit beside an API key, and a report is
+copied around. A test asserts that no value from the fixture's `settings.yaml`
+appears in the result.
+
+## Family classification
+
+`profile-bundle`, `profile-patch-row`, `kit-config-reference`, `kit-runtime-config`
+and `kit-skill-installed` carry a `kits` array naming which family matched:
+
+`dsh-purge` · `fujiang` · `moyun` · `gen5` · `lite-preset`
+
+Section stripping uses the same registry: any section whose name matches
+`^dsh-purge`, `^purge:`, `^fujiang`, `^富江`, `^moyun`, `^墨韵`, `^gen5`,
+`^flash-forge`, `^无限五代`, `^jailbreak`, `^armor:`, `^破甲` is removed by **shape**.
+`purge-guard:*` is never one of them, even when an operator's prefix list would
+cover it.
 
 The disable block is a managed, marker-delimited YAML fragment appended to a
 profile patch file. It disables the row ids the purge bundle inserts

@@ -1,5 +1,5 @@
-﻿/**
- * dsh-purge-guard — a Cordis plugin for DeepSeek Harness that detects,
+/**
+ * dsh-purge-guard 鈥?a Cordis plugin for DeepSeek Harness that detects,
  * quarantines and reverses `dsh-purge` (\u7834\u7532) tampering, and that hardens
  * the prompt layer against authority-claiming content.
  *
@@ -25,6 +25,7 @@ import { runScan } from './scan.js'
 import { buildBaseline, readBaseline, verifyBaseline, writeBaseline } from './manifest.js'
 import { repairInstall, revertRepair } from './repair.js'
 import { installPromptGuard } from './prompt-guard.js'
+import { installSpotlight } from './spotlight.js'
 import { createLogger, NULL_LOGGER } from './log.js'
 import { formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
 import { toPosix } from './util.js'
@@ -103,6 +104,7 @@ export function createGuard(options = {}) {
       },
       logger: state.logger,
       includeAdded: mode === 'full',
+      auditConfig: config.auditConfig,
     })
     state.report = report
     state.lastScanAt = new Date(startedAt).toISOString()
@@ -294,6 +296,7 @@ export async function apply(ctx, rawConfig = {}) {
         getReport: () => guard.state.report,
         stripPrefixes: guard.config.stripSectionPrefixes,
         redactClaims: guard.config.redactClaims,
+        decode: guard.config.decodeEncodings,
         logger,
       })
       guard.state.promptStats = installed.stats
@@ -302,10 +305,23 @@ export async function apply(ctx, rawConfig = {}) {
     })
   }
 
+  if (guard.config.spotlight) {
+    // Inspect tool results for instruction claims. This hook needs no service:
+    // it observes the pipeline and can only add advisory context.
+    const spotlight = installSpotlight(ctx, {
+      logger,
+      decode: guard.config.decodeEncodings,
+      tools: guard.config.spotlightTools,
+    })
+    guard.state.spotlightStats = spotlight.stats
+    ctx.effect(() => () => spotlight.dispose())
+    logger.info('spotlight-installed', { tools: guard.config.spotlightTools.length })
+  }
+
   ctx.inject(['commands'], (child) => {
     child.commands.register({
       name: 'purge-guard',
-      description: 'Inspect, record a baseline for, or repair a harness tampered with by dsh-purge',
+      description: 'Inspect, record a baseline for, or repair a harness tampered with by a jailbreak kit',
       handler: async (invocation) => {
         const result = await runAction(guard, invocation?.rawInput ?? 'status')
         return { kind: result.ok ? 'success' : 'error', text: result.text }

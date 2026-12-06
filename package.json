@@ -1,7 +1,7 @@
 {
   "name": "dsh-purge-guard",
-  "version": "0.1.0",
-  "description": "Integrity guard and prompt-injection defence for DeepSeek Harness: detects, quarantines and reverses dsh-purge (\u7834\u7532) tampering.",
+  "version": "0.2.0",
+  "description": "Integrity guard and prompt-injection defence for DeepSeek Harness: detects, quarantines and reverses dsh-purge, \u5bcc\u6c5f, \u58a8\u97f5 and dsh-armor-gen5 tampering.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -34,8 +34,7 @@
   },
   "scripts": {
     "test": "node scripts/test.mjs",
-    "test:runner": "node --test",
-    "examples": "node scripts/example-output.mjs",
+    "test:runner": "node --test test/",
     "scan": "node bin/dsh-purge-guard.js scan",
     "status": "node bin/dsh-purge-guard.js status"
   },
@@ -51,7 +50,7 @@
     "guard",
     "defence"
   ],
-  "author": "suncat54",
+  "author": "YG",
   "license": "MIT",
   "repository": {
     "type": "git",

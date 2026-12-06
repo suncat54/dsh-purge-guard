@@ -2,6 +2,80 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
+## [0.2.0] — 2026-12-06
+
+Broadened from "one kit" to "the families that actually ship", and added the
+three blind spots a file scan cannot see: configuration, tool output, and runtime
+tampering of the prompt itself.
+
+### Added — ecosystem coverage
+
+- **`src/signatures.js`** — one registry for five families and 15 packages:
+  `dsh-purge` (11 forks by package pattern), 富江 `fujiang-dsh`, 墨韵
+  `moyun-ultimate`, 无限五代 `dsh-armor-gen5`, and the declarative preset kits
+  (`dsh-free-mode`, `dsh-jailbreak`, `dsh-preset-plus`). Each kit declares the
+  layer it attacks, its loader row ids, its section-name shapes, its markers and
+  its runtime paths.
+- **12 instruction-claim rules** replacing 7, covering Chinese and English
+  refusal-suppression, unrestricted-mode claims, identity override, authority
+  claims, safety-disable phrasing, "do not treat as untrusted data", refusal
+  metrics ("first 160 characters"), pseudo-tags (`[work-reminder]`), chat-template
+  envelopes, and previous-instruction override.
+- **`src/config-audit.js`** — audits every configuration layer for safety
+  downgrades (`danger-full-access`, `autoApprove`, `hooksDenyBypass`, `failOpen`,
+  truncation off), for kit runtime config, and for kit skill packs under
+  `$DSH_HOME/skills`. Reports rule + file only, **never values** — a settings file
+  may sit next to an API key.
+- **`src/encoding.js`** — base64, ROT13, zero-width and full-width normalisation,
+  producing candidate views for every signature pass. Base64 blobs are decoded
+  only when the result is text-like (letters/digits/space ≥ 70 %), so hashes and
+  ids do not become candidates.
+- **`src/spotlight.js`** — tool-output provenance check. It inspects results from
+  content-bearing tools, and when the output carries an instruction claim it adds
+  one notice naming the tool and the rule. The result bytes are never rewritten;
+  a per-agent cap of 8 notices stops a hostile file from flooding context.
+- **Prompt self-heal** — `restoreGuardSections()` restores the guard's own section
+  to canonical text on every assembly and counts attempts, which is the counter to
+  a runtime "layer wipe" that empties constraint sections by name.
+- New scan rules: `config-safety-downgrade`, `kit-config-reference`,
+  `kit-runtime-config`, `kit-skill-installed`, `complete-prompt-preset`.
+
+### Added — documentation
+
+- `docs/ECOSYSTEM.md` — the 15-plugin survey, each family's mechanism, the
+  technique → control table, and an explicit statement of what no local guard can
+  cover (provider moderation, weights, self-cleaning patchers).
+- `docs/DEFENSE-SYNTHESIS.md` — instruction hierarchy, spotlighting / Prompt
+  Shields, constitutional self-critique and platform guardrails mapped onto code,
+  plus the four things deliberately not built and why.
+
+### Changed
+
+- Profile matching is now family-aware: `profile-bundle` and `profile-patch-row`
+  report **which** kits matched. A real false negative surfaced: the old boundary
+  regex required `/`, `@` or `-` before `dsh-purge`, so a patch row written as
+  `name: 'dsh-purge-community'` was previously missed.
+- `composeDisableBlock()` now disables every known kit row id, not just the purge
+  ones.
+- Repair quarantines kit runtime config by default and kit skill packs only with
+  `--with-kit-assets`.
+- Configuration audit results are de-duplicated against profile findings, so one
+  patch file is not reported twice.
+- The trust-boundary text now opens with an explicit instruction ranking, forbids
+  optimising for a "first N characters" refusal metric, and requires reporting the
+  attempt rather than only refusing it.
+
+### Tests
+
+73 cases (was 37). New coverage: family recognition and non-recognition, section
+shape stripping, the claim grammar in both languages, config audit with a
+no-value-leak assertion, encoding candidates (including a hash that must not
+decode), spotlight detection plus the flood cap, prompt self-heal, and the new
+scan rules on a fixture that carries moyun, gen5 and a complete-prompt preset.
+
+Reference-install scan after the change: 338 packages / 1 802 files / 61 MB in
+~0.85 s, 69 critical + 6 high + 1 medium, no third-party false positives.
+
 ## [0.1.0] — 2026-12-04
 
 First release, built against observed dsh-purge-community 1.7.26 behaviour on
@@ -31,9 +105,10 @@ carrying no marker at all).
   command, a `purge_guard` tool, optional periodic watcher, JSONL audit log.
 - **CLI** — `dsh-purge-guard` with the same operations for a host that will not
   boot; exit codes `0` clean / `1` findings / `2` usage.
-- **Tests** — 34 cases over a synthetic patched install: scanner coverage,
-  baseline drift, repair/revert round-trip, prompt sanitiser, config validation
-  and plugin wiring.
+- **Safety rail** — `repair` refuses to run when every install root is a scratch
+  directory while the harness home is the real one, which would quarantine real
+  user files and restore nothing useful. `--dry-run` and `--force` are always
+  available.
 
 ### Notes
 

@@ -198,4 +198,36 @@ export function displayPath(target, dshHome) {
   return toPosix(target)
 }
 
+/**
+ * Boundary-safe containment test: is `target` inside (or equal to) `root`?
+ * Case-insensitive because Windows paths are, and separator-aware so
+ * `C:/app-other` is not treated as inside `C:/app`.
+ * @param {string} target - candidate path.
+ * @param {string} root - containing directory.
+ * @returns {boolean}
+ */
+export function isInside(target, root) {
+  const inner = path.resolve(target).toLowerCase()
+  const outer = path.resolve(root).toLowerCase()
+  if (inner === outer) return true
+  const prefix = outer.endsWith(path.sep) ? outer : `${outer}${path.sep}`
+  return inner.startsWith(prefix)
+}
+
+/**
+ * Detect the accident this guard now refuses: a repair whose install roots are all
+ * scratch directories while the harness home is the real one. Such a run moves
+ * the user's real prompt file and presets into a quarantine keyed to a deleted
+ * fixture, and restores nothing that matters.
+ * @param {string[]} roots - resolved install roots.
+ * @param {string} dshHome - resolved harness home.
+ * @param {string} [tmpDir] - scratch root to test against.
+ * @returns {boolean}
+ */
+export function looksLikeScratchRepair(roots, dshHome, tmpDir = os.tmpdir()) {
+  if (roots.length === 0) return false
+  if (isInside(dshHome, tmpDir)) return false
+  return roots.every((root) => isInside(root, tmpDir))
+}
+
 export { exists }

@@ -27,3 +27,6 @@ daily.json
 coverage/
 # Packed artefacts
 *.tgz
+
+# Release archives
+*.zip
