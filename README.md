@@ -226,6 +226,7 @@ docs/               ECOSYSTEM.md  DEFENSE-SYNTHESIS.md  THREAT-MODEL.md  SIGNATU
 ```bash
 npm test             # node scripts/test.mjs（单进程，沙箱友好）
 npm run test:runner  # node --test test/
+npm run examples     # 用真实代码生成 README 里的输出示例（路径自动归一化）
 ```
 
 ## 9. 许可
