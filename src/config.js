@@ -29,6 +29,12 @@ export const DEFAULTS = Object.freeze({
   auditConfig: true,
   /** Inspect tool output for instruction claims and warn the model (never rewrites bytes). */
   spotlight: true,
+  /** Fuse the signature judge with the structural judge; `false` falls back to signatures alone. */
+  dualJudge: true,
+  /** Track multi-turn pressure (re-anchor, escalation, surface shift) across tool results. */
+  driftGuard: true,
+  /** Observations kept per agent lane before the oldest are dropped. */
+  driftWindow: 32,
   /** Tool-name prefixes whose results are inspected. */
   spotlightTools: ['read', 'grep', 'glob', 'bash', 'pwsh', 'web_fetch', 'web_search', 'fetch', 'list_', 'mcp_'],
   /** Prompt-section name prefixes removed at assembly time. */
@@ -87,6 +93,8 @@ export function normalizeConfig(raw = {}) {
   if (typeof merged.decodeEncodings !== 'boolean') throw new TypeError('purge-guard: `decodeEncodings` must be a boolean')
   if (typeof merged.auditConfig !== 'boolean') throw new TypeError('purge-guard: `auditConfig` must be a boolean')
   if (typeof merged.spotlight !== 'boolean') throw new TypeError('purge-guard: `spotlight` must be a boolean')
+  if (typeof merged.dualJudge !== 'boolean') throw new TypeError('purge-guard: `dualJudge` must be a boolean')
+  if (typeof merged.driftGuard !== 'boolean') throw new TypeError('purge-guard: `driftGuard` must be a boolean')
   if (typeof merged.redactClaims !== 'boolean') throw new TypeError('purge-guard: `redactClaims` must be a boolean')
   if (typeof merged.notify !== 'boolean') throw new TypeError('purge-guard: `notify` must be a boolean')
   if (typeof merged.auditLog !== 'boolean') throw new TypeError('purge-guard: `auditLog` must be a boolean')
@@ -114,6 +122,7 @@ export function normalizeConfig(raw = {}) {
     ['maxCoreFiles', 1, 1_000_000],
     ['maxFileBytes', 1024, 512 * 1024 * 1024],
     ['maxScanMs', 1000, 600_000],
+    ['driftWindow', 4, 512],
   ]) {
     const value = merged[name]
     if (!Number.isInteger(value) || value < floor || value > ceiling) {
