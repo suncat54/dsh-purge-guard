@@ -318,7 +318,7 @@ async function scanProfiles(dshHome, context) {
     }
 
     // A `complete` prompt section replaces every other section, including this
-    // guard's 鈥?which is exactly why the purge patcher keeps its injection alive
+    // guard's — which is exactly why the purge patcher keeps its injection alive
     // through a complete preset. Report it as a boundary the guard cannot defend.
     if (patch.readable && /^\s*complete\s*:\s*true\s*$/m.test(patch.text)) {
       context.findings.push(finding('complete-prompt-preset', 'medium',
@@ -574,4 +574,3 @@ export function describeRule(ruleId) {
   }
   return table[ruleId] ?? ruleId
 }
-
