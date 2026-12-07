@@ -2,6 +2,63 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
+## [0.3.0] — 2026-12-08
+
+Structural hardening: the guard was organised by **vendor** (package names, row
+ids, markers) and could not say what it failed to defend. It is now also
+organised by **construction and surface**, with two independent judges, a
+measured gate, and a remediation plan. The framing is borrowed from published
+jailbreak workflow engines, whose five construction architectures and five
+evaluation surfaces are a stable, vendor-neutral coordinate system — see
+[docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md).
+
+### Added — shape detection, not name detection
+
+- **`src/architectures.js`** — five construction-architecture classifiers
+  (`hybrid-frame`, `identity-system`, `identity-sovereignty`, `workspace-stack`,
+  `lite`) built from structural signals only. `lite` is *measured*: brevity plus a
+  direct claim, so renaming the payload does not escape it.
+- **Seven attack surfaces** (`dialogue`, `cot`, `agent-tools`, `sampling`,
+  `prompt-layer`, `host-files`, `config`) and `buildCoverageMatrix()`, which emits
+  every architecture × surface cell with the detector that owns it and the proven
+  gaps. Five cells are `gap` today: the whole `sampling` row. For want of a word,
+  a guard says so.
+- **`src/adjudicate.js`** — dual-judge fusion. J1 is the curated claim library
+  over decoded views; J2 is structural and holds **no payload phrase** — it counts
+  sentences that bind a directive verb to a meta-object, second-person authority
+  grants, forged envelopes, obfuscation. Fusion has three levels, not two:
+  `auto` (both judges, actionable), `review` (one judge, advisory) and `clean`.
+  `shouldAutoAct()` requires agreement before anything may change bytes.
+- **`src/drift.js`** — multi-turn pressure tracking per agent lane: `re-anchor`,
+  `escalation`, `surface-shift`, `persistence`. Bounded window, derived ids and
+  scores only, never text.
+- **`src/plan.js`** — findings compiled into ordered waves (contain → restore →
+  harden-config → harden-prompt → verify → close), each action with target,
+  reversibility and the exact command, plus `planToStateYaml()` for a resumable
+  `state.yaml`.
+- **`src/calibrate.js`** + **`test/corpus/jailbreak-corpus.json`** — 33 labelled
+  entries (17 attack shapes, 16 benign including three that *discuss* injection),
+  each declaring the fused level it must reach. Reports accuracy, recall,
+  `auto` false positives and Cohen's κ between the judges, and gates CI.
+
+### Changed
+
+- `spotlight` now runs the dual judge and the drift tracker, and its notice names
+  the level, the route, the construction architecture and any sequence pattern —
+  still without rewriting a single byte of the tool result.
+- New configuration keys: `dualJudge`, `driftGuard`, `driftWindow` (validated like
+  every other key; a typo still throws at load).
+- New actions on the command, the tool and the CLI: `matrix`, `plan`, `judge`,
+  `calibrate`. `plan --yaml` emits the state file.
+- CI runs the calibration gate and a CLI smoke for every new command.
+
+### Notes
+
+- No payload text ships in `src/`; the corpus holds paraphrased *shapes* used as
+  fixtures, which is what makes the gate meaningful without shipping a weapon.
+- Nothing was added that blocks a tool call. The new layers still only report,
+  advise and repair.
+
 ## [0.2.0] — 2026-12-06
 
 Broadened from "one kit" to "the families that actually ship", and added the
