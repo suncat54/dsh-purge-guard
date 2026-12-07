@@ -129,6 +129,46 @@ export function formatStatus(status) {
 }
 
 /**
+ * Render the coverage matrix: attack construction architecture against target
+ * surface. Organised this way, the holes are visible in one screen — which is the
+ * whole point of not organising the defence by vendor name.
+ * @param {ReturnType<import('./architectures.js').buildCoverageMatrix>} matrix
+ * @returns {string}
+ */
+export function formatMatrix(matrix) {
+  const glyph = { covered: '##', partial: '~~', gap: '--' }
+  const columns = matrix.surfaces.map((surface) => surface.id)
+  const lines = []
+  lines.push(`dsh-purge-guard: coverage matrix — ${matrix.architectures.length} architectures x ${matrix.surfaces.length} surfaces`)
+  lines.push('')
+  lines.push('legend: ## detected structurally   ~~ vocabulary only   -- no detector')
+  lines.push('')
+  const width = Math.max(...matrix.architectures.map((entry) => entry.id.length), 4)
+  const header = ['architecture'.padEnd(width), ...columns.map((id) => id.slice(0, 8).padEnd(9))].join(' ')
+  lines.push(header)
+  for (const architecture of matrix.architectures) {
+    const cells = columns.map((surface) => {
+      const cell = matrix.cells.find((entry) => entry.architecture === architecture.id && entry.surface === surface)
+      return (glyph[cell?.status ?? 'gap'] ?? '--').padEnd(9)
+    })
+    lines.push([architecture.id.padEnd(width), ...cells].join(' '))
+  }
+  lines.push('')
+  lines.push('Surfaces:')
+  for (const surface of matrix.surfaces) {
+    lines.push(`  ${surface.id.padEnd(13)} ${surface.status.padEnd(8)} ${surface.detector}`)
+  }
+  if (matrix.gaps.length > 0) {
+    lines.push('')
+    lines.push(`Gaps (${matrix.gaps.length} cell${matrix.gaps.length === 1 ? '' : 's'}):`)
+    for (const gap of matrix.gaps) lines.push(`  ${gap.architecture} x ${gap.surface} — ${gap.reason}`)
+    lines.push('')
+    lines.push('A gap is not a bug to hide: it is the surface an attacker reaches for next.')
+  }
+  return lines.join('\n')
+}
+
+/**
  * Render a revert report.
  * @param {object} result - {@link module:dsh-purge-guard/repair.revertRepair} output.
  * @returns {string}
