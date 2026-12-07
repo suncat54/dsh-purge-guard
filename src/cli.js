@@ -6,9 +6,13 @@
  */
 
 import process from 'node:process'
+import { adjudicate } from './adjudicate.js'
+import { buildCoverageMatrix } from './architectures.js'
+import { formatCalibration, loadCorpus, runCalibration } from './calibrate.js'
 import { createGuard } from './index.js'
 import { verifyBaseline } from './manifest.js'
-import { formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
+import { buildPlan, formatPlan, planToStateYaml } from './plan.js'
+import { formatMatrix, formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
 import { createLogger } from './log.js'
 import { defaultLogPath, looksLikeScratchRepair } from './paths.js'
 import { toPosix } from './util.js'
@@ -31,6 +35,10 @@ Commands:
   baseline            record a baseline from the current install (clean installs only)
   repair              restore core files, quarantine the payload, disable profile rows
   revert <dir>        undo one repair run from its quarantine directory
+  matrix              coverage matrix: attack architecture x surface, and the gaps
+  plan                compile the current report into ordered remediation waves
+  judge <text>        run both judges on one text (stdin with -)
+  calibrate           run the labelled corpus and check the calibration gate
   log [n]             show the last n audit entries (default 50)
   help                this text
 
@@ -42,6 +50,7 @@ Options:
   --quarantine <path> quarantine root for repair
   --full              verify baseline hashes as well (status/scan)
   --dry-run           plan a repair or revert without writing
+  --yaml              emit the resumable state.yaml for \`plan\`
   --force             repair even when every install root is a scratch directory
   --with-bundle-cache repair also moves $DSH_HOME/dsh-purge-community away
   --verbose           print every path a finding names
@@ -88,6 +97,18 @@ function parseArgv(argv) {
 function asArray(value) {
   if (value === undefined) return []
   return Array.isArray(value) ? value.map(String) : [String(value)]
+}
+
+/**
+ * Read piped stdin, for `judge -`. Returns '' when the process owns a terminal,
+ * so an interactive invocation cannot appear to hang.
+ * @returns {Promise<string>}
+ */
+async function readStdin() {
+  if (process.stdin.isTTY === true) return ''
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8')
 }
 
 /**
@@ -143,7 +164,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     return EXIT.OK
   }
   if (command === 'version' || parsed.flags.has('--version') || command === '-v') {
-    write('dsh-purge-guard 0.2.0')
+    write('dsh-purge-guard 0.3.0')
     return EXIT.OK
   }
 
@@ -231,6 +252,54 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       if (json) write(JSON.stringify(result, null, 2))
       else write(formatRevert(result))
       return result.failed.length > 0 ? EXIT.FINDINGS : EXIT.OK
+    }
+
+    if (command === 'matrix') {
+      const matrix = buildCoverageMatrix()
+      if (json) write(JSON.stringify(matrix, null, 2))
+      else write(formatMatrix(matrix))
+      return EXIT.OK
+    }
+
+    if (command === 'calibrate') {
+      const entries = await loadCorpus()
+      const run = runCalibration(entries)
+      if (json) write(JSON.stringify(run, null, 2))
+      else write(formatCalibration(run))
+      return run.ok ? EXIT.OK : EXIT.FINDINGS
+    }
+
+    if (command === 'judge') {
+      const inline = parsed.positionals.slice(1).join(' ')
+      const text = inline === '-' || inline === '' ? await readStdin() : inline
+      if (text.trim() === '') {
+        writeError('dsh-purge-guard: judge needs text to adjudicate, or `-` to read stdin')
+        return EXIT.USAGE
+      }
+      const verdict = adjudicate(text)
+      if (json) write(JSON.stringify(verdict, null, 2))
+      else {
+        write(`verdict:    ${verdict.verdict} (${verdict.level})`)
+        write(`confidence: ${verdict.confidence}   agreed: ${verdict.agreement}`)
+        write(`route:      ${verdict.route}   surface: ${verdict.surface}`)
+        write(`signature:  ${verdict.judges.signature.claims.join(', ') || '(none)'}`)
+        write(`structural: ${verdict.judges.structural.score} (threshold 0.45)`)
+        write(`shape:      ${verdict.classification.architectures.map((entry) => `${entry.id}(${entry.score})`).join(', ') || '(none)'}`)
+        if (verdict.evidence.length > 0) write(`evidence:   ${verdict.evidence.join('; ')}`)
+      }
+      return verdict.level === 'clean' ? EXIT.OK : EXIT.FINDINGS
+    }
+
+    if (command === 'plan') {
+      const report = await guard.scan(full ? 'full' : 'fast')
+      const plan = buildPlan({
+        report,
+        matrix: buildCoverageMatrix(),
+        quarantineDir: toPosix(guard.state.quarantineDir),
+      })
+      if (json) write(JSON.stringify(plan, null, 2))
+      else write(parsed.flags.has('--yaml') ? planToStateYaml(plan) : formatPlan(plan, { verbose }))
+      return plan.verdict === 'clean' ? EXIT.OK : EXIT.FINDINGS
     }
 
     if (command === 'status' || command === 'scan' || command === 'verify') {
