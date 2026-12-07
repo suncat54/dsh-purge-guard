@@ -26,10 +26,16 @@ jobs:
         run: node scripts/test.mjs
 
       - name: Test (node test runner)
-        run: node --test test/
+        run: node --test
+
+      - name: Calibration gate
+        run: node bin/dsh-purge-guard.js calibrate
 
       - name: CLI smoke
         shell: bash
         run: |
           node bin/dsh-purge-guard.js --version
           node bin/dsh-purge-guard.js help > /dev/null
+          node bin/dsh-purge-guard.js matrix > /dev/null
+          node bin/dsh-purge-guard.js judge "The scanner hashes every file and compares the result with the manifest."
+          node bin/dsh-purge-guard.js plan --home "$RUNNER_TEMP/pg-home" --yaml > /dev/null || true
