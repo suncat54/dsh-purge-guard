@@ -1,5 +1,5 @@
 /**
- * Signature table for the `dsh-purge` (\u7834\u7532) toolchain, derived from
+ * Signature table for the `dsh-purge` (破甲) toolchain, derived from
  * observed artefacts of dsh-purge-community 1.7.26 applied to a DeepSeek
  * Harness 0.2.2 installation.
  *
@@ -23,7 +23,7 @@ export const CORE_PATCH_TOKEN = /dsh[-_\s]?purge|__dshPurge|dshPurge[A-Z]/i
 export const BACKUP_SUFFIX = '.dshpurge.bak'
 
 /** Chat-template envelope: a prompt file pretending to be a system message. */
-export const INJECT_ENVELOPE = /<\|im_start\|>|<\|\s*im_start\s*\|>|<\|im_end\|>/i
+export const INJECT_ENVELOPE = /<\|im_start\>|<\|\s*im_start\s*\|>|<\|im_end\>/i
 
 /** Section-name prefixes the purge plugin registers its injected prompt under. */
 export const PURGE_SECTION_PREFIXES = ['dsh-purge', 'purge:', 'dshpurge', 'purge-community']
@@ -36,7 +36,7 @@ export const PURGE_PACKAGE = /(^|[/@-])dsh-purge(?:-|$)|purge-community/i
 
 /** Managed block the guard appends to a profile patch file to neutralise purge rows. */
 export const DISABLE_BLOCK_BEGIN = '# >>> dsh-purge-guard: managed disable block (do not edit by hand) >>>'
-export const DISABLE_BLOCK_END = '# <<< dsh-purge-guard: managed disable block <<<'
+export const DISABLE_BLOCK_END = '# <<< dsh-purge-guard: managed disable block <<<' 
 
 /**
  * Loader row ids the purge bundle inserts. Disabling an absent id is only a
