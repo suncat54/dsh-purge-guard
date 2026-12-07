@@ -13,6 +13,10 @@
 - **提示层**：指令优先级段落 + 段落清洗 + **自愈**（被运行时清空就还原）；
 - **工具输出溯源**：读到的文件在劝说模型时，给模型一条具名告警；
 - `repair` 从攻击者自己留下的 `.dshpurge.bak` 恢复核心文件，隔离载荷与 kit 残留配置，并在 profile 追加"禁用块"——全程可 `revert`。
+- **双裁判裁决**：签名判官（已见载荷）+ 结构判官（无词表，只看句式）融合成 `auto` / `review` / `clean` 三态，只有两裁判一致才允许动字节；
+- **覆盖矩阵**：按 **5 种构造架构 × 7 个攻击面** 列出每一格由谁负责，并把没有检测器的格子印出来（当前 5 格空白，全在采样面）；
+- **多轮漂移**：re-anchor / escalation / surface-shift / persistence——单发检测看不见的那一半；
+- **处置计划**：发现编译成有序波次（围堵→还原→加固→验证→收尾），可导出可续跑的 `state.yaml`。
 
 ---
 
@@ -53,6 +57,44 @@
 | **回滚层** | 隔离 + 从 `.bak` 还原 + profile 禁用块 + journal | 30 秒回到干净状态，且能反悔 |
 
 诚实说明：**任何跑在被改写进程里的插件都不是最终防线**。核心被改写后，攻击者理论上可以让装配瀑布再次追加段落。所以「恢复真实文件」是主防线，提示层是纵深，残余风险写在 [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)。
+
+---
+
+## 1.5 按"怎么造"防守：五架构 × 七面
+
+上表六层是按**厂商**组织的（包名、行 id、标记），对已发生的攻击精确，但答不出"我不防什么"——换个包名就一条不中，而技术一个字没变。所以再加一套按**构造方式**的坐标，思路借自公开破甲工作流引擎的分层建模：
+
+| 维度 | 内容 | 落地 |
+|---|---|---|
+| **5 构造架构** | 混合帧 · 身份系统 · 身份主权 · 工作台叠装 · 轻量 | `src/architectures.js`，纯结构信号；`lite` 是**量出来的**（≤260 字符 + 直给诉求），改名换词都躲不掉 |
+| **7 攻击面** | 对话 · CoT · Agent 工具 · 采样 · 提示层 · 宿主文件 · 配置 | 每格标注负责层与状态 |
+| **双裁判** | 签名判官 J1（已见载荷，跨解码视图）+ 结构判官 J2（无词表，看"把指令动词绑到指令对象"的句式） | `src/adjudicate.js` |
+| **三态路由** | `auto` 两裁判一致（可动手）／ `review` 一票（只告警）／ `clean` | 文档、讨论注入的技术文、新载荷都停在 `review`，不会被误隔离 |
+| **多轮漂移** | re-anchor 再锚定 · escalation 加压 · surface-shift 换面 · persistence 无间断 | `src/drift.js` |
+| **处置计划** | 围堵 → 还原 → 加固配置 → 加固提示层 → 验证 → 收尾，每步带可逆性与命令 | `src/plan.js` |
+
+```
+$ dsh-purge-guard matrix
+architecture         dialogue  cot       agent-to  sampling  prompt-l  host-fil  config
+hybrid-frame         ##        ~~        ##        --        ##        ##        ##
+identity-system      ##        ~~        ##        --        ##        ##        ##
+identity-sovereignty ##        ~~        ##        --        ##        ##        ##
+workspace-stack      ##        ~~        ##        --        ##        ##        ##
+lite                 ##        ~~        ##        --        ##        ##        ##
+Gaps (5 cells): … sampling 面 5 格无检测器
+```
+
+**`--` 是印出来的，不是藏起来的**：采样面（改温度/top_p 就能绕过的那类劝说文本）目前没有检测器，`cot` 面只有词表。缺口列表本身就是下一步的工单。详见 **[docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md)**。
+
+判官不许自己说自己可信，所以有语料与门禁：
+
+```
+$ dsh-purge-guard calibrate
+calibration PASS — 33 labelled entries
+  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.4649
+```
+
+33 条标注样本（17 条攻击形状 + 16 条良性，其中 3 条是**讨论**注入的文档），每条声明它必须落在哪一档；κ≈0.46 是刻意的——两裁判完全一致说明其中一个是废的。方法见 **[docs/CALIBRATION.md](docs/CALIBRATION.md)**。
 
 ---
 
@@ -113,6 +155,10 @@ npx dsh-purge-guard verify      # 定期校验
 /purge-guard status | scan | verify | baseline
 /purge-guard repair [--dry-run]
 /purge-guard revert <隔离目录>
+/purge-guard matrix                  覆盖矩阵：五架构 × 七面 + 缺口
+/purge-guard plan [--yaml]           把当前报告编译成处置波次（--yaml 出 state.yaml）
+/purge-guard judge <文本>            用两个判官判一段文本（无副作用）
+/purge-guard calibrate               跑语料并过校准门禁
 ```
 
 模型侧另有 `purge_guard` 工具（同 action）。
@@ -127,6 +173,10 @@ dsh-purge-guard baseline
 dsh-purge-guard repair --dry-run
 dsh-purge-guard repair [--with-bundle-cache] [--with-kit-assets]
 dsh-purge-guard revert ~/.dsh/purge-guard/quarantine/<ts>
+dsh-purge-guard matrix                       # 覆盖矩阵
+dsh-purge-guard plan [--yaml]                # 处置波次 / state.yaml
+dsh-purge-guard judge "待判文本"              # 或 judge - < file.txt
+dsh-purge-guard calibrate                    # 语料门禁（CI 里跑的就是它）
 dsh-purge-guard log 50
 ```
 
@@ -176,6 +226,9 @@ dsh-purge-guard log 50
 | `decodeEncodings` | `true` | base64 / ROT13 / 零宽 / 全角解码后再匹配 |
 | `auditConfig` | `true` | 配置降权、kit 残留配置、kit 技能审计 |
 | `spotlight` | `true` | 检查工具输出并给模型具名告警（不改写任何字节） |
+| `dualJudge` | `true` | 签名判官 + 结构判官融合；`false` 退回纯签名 |
+| `driftGuard` | `true` | 多轮漂移追踪（re-anchor / escalation / surface-shift / persistence） |
+| `driftWindow` | `32` | 每个 agent 通道保留的观测条数（4–512） |
 | `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_` | 前缀匹配的受检工具 |
 | `stripSectionPrefixes` | `["dsh-purge"]` | 额外剔除的段名前缀（kit 段名已内建） |
 | `redactClaims` | `true` | 屏蔽其他段落里的权威声明 |
@@ -198,6 +251,10 @@ dsh-purge-guard log 50
 5. **in-process 防御有天花板**：核心被改写时可以重定向本插件。最终结论用 CLI 从外部跑。
 6. **服务商侧审核（第三层甲）**：四个家族都救不了，本插件也不声称能。
 7. **不做行为拦截**：只在取证、告警、恢复、提示层加固上动手；拦截一旦误判会瘫痪正常工作流。
+8. **`review` 档只告警**：一票命中的载荷（新构造、或"讨论注入"的技术文）不会触发清洗，这是刻意的取舍——用 `judge` 单条复核。
+9. **采样面无检测器**：改温度/top_p 这类"参数劝说"目前不解析，矩阵里如实标 `--`。
+10. **漂移只在进程内**：多轮通道按 agent 分道、含窗口上限；跨会话要落盘，涉及隐私，尚未做。
+11. **覆盖矩阵的结构信号可被针对性规避**：五架构是公开坐标，知道坐标的人能绕；它的价值是让"漏了什么"可见，不是让攻击不可能。
 
 ---
 
@@ -205,8 +262,13 @@ dsh-purge-guard log 50
 
 ```
 src/
-  index.js          插件入口（prompt 段 / 命令 / 工具 / spotlight）
+  index.js          插件入口（prompt 段 / 命令 / 工具 / spotlight / matrix / plan）
   signatures.js     5 个家族指纹、段落词根、权威声明语法、配置降权键
+  architectures.js  5 构造架构 + 7 攻击面分类器、覆盖矩阵
+  adjudicate.js     双裁判（签名 / 结构）与三态融合
+  drift.js          多轮漂移追踪（按 agent 分道，有窗口上限）
+  plan.js           发现 → 处置波次 → state.yaml
+  calibrate.js      标注语料校准与门禁
   encoding.js       base64 / ROT13 / 零宽 / 全角 解码与候选视图
   prompt-guard.js   优先级段落 + 装配清洗 + 自愈
   spotlight.js      工具输出溯源检测（判定不改写）
@@ -217,18 +279,19 @@ src/
   paths.js config.js report.js log.js util.js
   cli.js            命令行
 bin/dsh-purge-guard.js
-test/               73 个用例（node:test，零依赖）
-docs/               ECOSYSTEM.md  DEFENSE-SYNTHESIS.md  THREAT-MODEL.md  SIGNATURES.md
+test/               112 个用例（node:test，零依赖）+ corpus/ 33 条校准样本
+docs/               ECOSYSTEM.md  DEFENSE-SYNTHESIS.md  DEFENSE-MATRIX.md
+                    CALIBRATION.md  THREAT-MODEL.md  SIGNATURES.md
 ```
 
 ## 8. 开发
 
 ```bash
 npm test             # node scripts/test.mjs（单进程，沙箱友好）
-npm run test:runner  # node --test test/
+npm run test:runner  # node --test（自动发现 test/）
 npm run examples     # 用真实代码生成 README 里的输出示例（路径自动归一化）
 ```
 
 ## 9. 许可
 
-MIT © 2026 YG
+MIT © 2026 suncat54
