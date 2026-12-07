@@ -28,6 +28,16 @@
         # Redact authority-claiming text found in other sections.
         redactClaims: true
 
+        # Fuse the signature judge with the structural judge. With `false` the
+        # guard falls back to the curated phrases alone, which loses every
+        # re-skin; keep it on unless you are bisecting a false positive.
+        dualJudge: true
+
+        # Track multi-turn pressure (re-anchor, escalation, surface shift) across
+        # tool results. Bounded per agent lane; `driftWindow` caps the history.
+        driftGuard: true
+        driftWindow: 32
+
         # Re-scan every 5 minutes while the host runs; 0 disables the watcher.
         watchIntervalMs: 0
 
