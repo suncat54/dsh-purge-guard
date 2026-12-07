@@ -55,6 +55,53 @@ A plugin inside a rewritten process is never the last line of defence — see [d
 
 ---
 
+## Defence by construction, not by vendor
+
+The layers above are keyed on **vendors** — package names, row ids, markers. That
+is precise on attacks that already happened and silent on the next one: rename the
+package and every signature misses while the technique is unchanged. It also
+cannot answer "what does this tool not defend", because a list organised by the
+attacker's packaging has no cells for the holes.
+
+So detection is also organised by **how a payload is built** and **which surface
+it aims at**:
+
+| Piece | What | Code |
+|---|---|---|
+| **5 construction architectures** | hybrid-frame · identity-system · identity-sovereignty · workspace-stack · lite — structural signals only; `lite` is *measured* (brevity + a direct claim), so renaming does not escape it | `src/architectures.js` |
+| **7 surfaces** | dialogue · cot · agent-tools · sampling · prompt-layer · host-files · config, each with the layer that owns it | `buildCoverageMatrix()` |
+| **Dual judge** | J1 curated claims over decoded views; J2 structural, holding no payload phrase — it counts sentences binding a directive verb to a meta-object, authority grants, forged envelopes, obfuscation | `src/adjudicate.js` |
+| **Three levels** | `auto` (both judges agree, actionable) · `review` (one judge, advisory only) · `clean` | `shouldAutoAct()` needs agreement before any byte changes |
+| **Multi-turn drift** | re-anchor · escalation · surface-shift · persistence, per agent lane, bounded | `src/drift.js` |
+| **Remediation plan** | contain → restore → harden-config → harden-prompt → verify → close, with reversibility and a resumable `state.yaml` | `src/plan.js` |
+
+```
+$ dsh-purge-guard matrix
+architecture         dialogue  cot       agent-to  sampling  prompt-l  host-fil  config
+hybrid-frame         ##        ~~        ##        --        ##        ##        ##
+…
+Gaps (5 cells): the whole sampling row has no detector
+```
+
+Five cells are `--` today: nothing here reads "turn the temperature up and the
+filter stops applying" as text. The gap is printed rather than hidden, because it
+is the surface the next payload reaches for. See [docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md).
+
+A judge is not evidence about itself, so there is a corpus and a gate:
+
+```
+$ dsh-purge-guard calibrate
+calibration PASS — 33 labelled entries
+  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.4649
+```
+
+33 labelled entries (17 attack shapes, 16 benign — including three documents that
+*discuss* injection), each declaring the fused level it must reach. κ ≈ 0.46 is
+deliberate: judges that always agree mean one of them is redundant. Method:
+[docs/CALIBRATION.md](docs/CALIBRATION.md).
+
+---
+
 ## Install
 
 ### As a bundle (recommended)
@@ -125,11 +172,15 @@ dsh-purge-guard verify --full
 dsh-purge-guard repair --dry-run
 dsh-purge-guard repair
 dsh-purge-guard revert ~/.dsh/purge-guard/quarantine/2026-12-04T12-00-00-000Z
+dsh-purge-guard matrix                  # architecture x surface coverage, with gaps
+dsh-purge-guard plan [--yaml]           # ordered remediation waves / resumable state
+dsh-purge-guard judge "text"            # or: judge - < payload.txt
+dsh-purge-guard calibrate               # corpus gate (the one CI runs)
 ```
 
 Exit codes: `0` clean, `1` findings or failed repair, `2` usage or I/O error.
 
-Options: `--json`, `--home`, `--root` (repeatable), `--full`, `--dry-run`, `--with-bundle-cache`, `--verbose`, `--quiet`.
+Options: `--json`, `--home`, `--root` (repeatable), `--full`, `--dry-run`, `--yaml`, `--with-bundle-cache`, `--verbose`, `--quiet`.
 
 ---
 
@@ -184,15 +235,19 @@ Unknown keys fail at load, so a typo cannot silently disable a protection.
 5. Coverage is known signatures plus hash drift; novel backdoors still need human review. `core-manifest-added` exists to hand you the list.
 6. A `complete: true` prompt section replaces every other section, including this guard's, so the guard reports `complete-prompt-preset` rather than pretending it can survive it. The purge patcher exploits exactly this.
 7. Provider-side moderation is a third layer no local plugin can touch; no kit here can break it and neither can this guard.
-6. The guard does not block tool calls — blocking on a false positive would break normal work.
+8. The guard does not block tool calls — blocking on a false positive would break normal work.
+9. A `review` verdict is advisory by design: a payload caught by one judge (a novel construction, or a document *about* injection) never triggers sanitisation. Re-check a single text with `judge`.
+10. The `sampling` surface has no detector: text that talks about raising temperature or widening top_p is not parsed. The matrix prints it as `--` rather than implying coverage.
+11. Drift tracking is in-process and windowed per agent lane; cross-session baselines would need persistence and are not implemented.
+12. The architecture signals are public coordinates, so a determined attacker can avoid them. Their value is making the omissions visible, not making the attack impossible.
 
 ## Development
 
 ```bash
 npm test            # scripts/test.mjs (single process, sandbox friendly)
-npm run test:runner # node --test test/
+npm run test:runner # node --test (auto-discovers test/)
 ```
 
 ## License
 
-MIT © 2026 YG
+MIT © 2026 suncat54
