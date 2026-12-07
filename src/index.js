@@ -1,5 +1,5 @@
 /**
- * dsh-purge-guard 鈥?a Cordis plugin for DeepSeek Harness that detects,
+ * dsh-purge-guard — a Cordis plugin for DeepSeek Harness that detects,
  * quarantines and reverses `dsh-purge` (\u7834\u7532) tampering, and that hardens
  * the prompt layer against authority-claiming content.
  *
@@ -11,7 +11,11 @@
  */
 
 import path from 'node:path'
+import { adjudicate } from './adjudicate.js'
+import { buildCoverageMatrix } from './architectures.js'
+import { formatCalibration, loadCorpus, runCalibration } from './calibrate.js'
 import { normalizeConfig } from './config.js'
+import { buildPlan, formatPlan, planToStateYaml } from './plan.js'
 import {
   defaultBaselinePath,
   defaultLogPath,
@@ -27,7 +31,7 @@ import { repairInstall, revertRepair } from './repair.js'
 import { installPromptGuard } from './prompt-guard.js'
 import { installSpotlight } from './spotlight.js'
 import { createLogger, NULL_LOGGER } from './log.js'
-import { formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
+import { formatMatrix, formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
 import { toPosix } from './util.js'
 
 /** Plugin name registered with the loader. */
@@ -41,6 +45,10 @@ export const USAGE = [
   '/purge-guard baseline               record a baseline from the current install (do this on a clean install)',
   '/purge-guard repair [--dry-run]     restore core files, quarantine the payload, disable profile rows',
   '/purge-guard revert <dir>           undo one repair run from its quarantine directory',
+  '/purge-guard matrix                 coverage matrix: attack architecture x surface, with the proven gaps',
+  '/purge-guard plan [--yaml]          compile the last report into ordered remediation waves',
+  '/purge-guard judge <text>           run both judges on one text (no side effects)',
+  '/purge-guard calibrate              run the labelled corpus and check the calibration gate',
 ].join('\n')
 
 /**
@@ -67,6 +75,7 @@ export function createGuard(options = {}) {
     baseline: null,
     report: null,
     lastScanAt: '',
+    spotlight: null,
   }
 
   /** Resolve paths, roots and the recorded baseline once. */
@@ -173,6 +182,7 @@ function parseFlags(argv) {
     dryRun: argv.includes('--dry-run') || argv.includes('-n'),
     verbose: argv.includes('--verbose') || argv.includes('-v'),
     quarantineBundleCache: argv.includes('--with-bundle-cache'),
+    yaml: argv.includes('--yaml'),
   }
 }
 
@@ -237,6 +247,57 @@ export async function runAction(guard, input) {
       return { ok: result.failed.length === 0, action, text: formatRevert(result) }
     }
     if (action === 'lang' || action === 'help') return { ok: true, action: 'help', text: USAGE }
+
+    if (action === 'matrix') {
+      const matrix = buildCoverageMatrix()
+      // Gaps are a documented fact, not a failure of the command: the point is
+      // that the operator can see them without a red status.
+      return { ok: true, action, text: formatMatrix(matrix), matrix }
+    }
+
+    if (action === 'judge') {
+      const text = rest.filter((token) => !token.startsWith('-')).join(' ')
+      if (text === '') return { ok: false, action, text: `Usage: /purge-guard judge <text>\n\n${USAGE}` }
+      const result = adjudicate(text)
+      const lines = [
+        `verdict:    ${result.verdict} (${result.level})`,
+        `confidence: ${result.confidence}   agreed: ${result.agreement}`,
+        `route:      ${result.route}   surface: ${result.surface}`,
+        `signature:  ${result.judges.signature.claims.join(', ') || '(none)'}`,
+        `structural: ${result.judges.structural.score} (threshold 0.45)`,
+        `shape:      ${result.classification.architectures.map((entry) => `${entry.id}(${entry.score})`).join(', ') || '(none)'}`,
+        `evidence:   ${result.evidence.join('; ') || '(none)'}`,
+      ]
+      return { ok: result.level === 'clean', action, text: lines.join('\n'), adjudication: result }
+    }
+
+    if (action === 'calibrate') {
+      const entries = await loadCorpus()
+      const run = runCalibration(entries)
+      return { ok: run.ok, action, text: formatCalibration(run), calibration: run }
+    }
+
+    if (action === 'plan') {
+      const report = guard.state.report ?? await guard.scan('fast')
+      const spotlight = guard.state.spotlight
+      const snapshot = spotlight?.drift?.snapshot?.() ?? null
+      const drift = snapshot === null
+        ? null
+        : {
+            pressure: Math.min(1, Number((snapshot.totals.flagged / 20 + 0.1 * snapshot.totals.alerts).toFixed(2))),
+            lanes: snapshot.lanes,
+          }
+      const plan = buildPlan({
+        report,
+        adjudications: spotlight?.stats?.adjudications ?? [],
+        drift,
+        matrix: buildCoverageMatrix(),
+        quarantineDir: toPosix(guard.state.quarantineDir),
+      })
+      const yaml = flags.yaml === true
+      return { ok: plan.verdict === 'clean', action, text: yaml ? planToStateYaml(plan) : formatPlan(plan, { verbose: flags.verbose }), plan }
+    }
+
     return { ok: false, action, text: `Unknown action \`${action}\`.\n\n${USAGE}` }
   } catch (error) {
     return { ok: false, action, text: `purge-guard: ${String(error?.message ?? error)}` }
@@ -312,10 +373,18 @@ export async function apply(ctx, rawConfig = {}) {
       logger,
       decode: guard.config.decodeEncodings,
       tools: guard.config.spotlightTools,
+      dualJudge: guard.config.dualJudge,
+      driftGuard: guard.config.driftGuard,
+      driftWindow: guard.config.driftWindow,
     })
     guard.state.spotlightStats = spotlight.stats
+    guard.state.spotlight = spotlight
     ctx.effect(() => () => spotlight.dispose())
-    logger.info('spotlight-installed', { tools: guard.config.spotlightTools.length })
+    logger.info('spotlight-installed', {
+      tools: guard.config.spotlightTools.length,
+      dualJudge: guard.config.dualJudge,
+      driftGuard: guard.config.driftGuard,
+    })
   }
 
   ctx.inject(['commands'], (child) => {
@@ -332,18 +401,20 @@ export async function apply(ctx, rawConfig = {}) {
   ctx.inject(['tools'], (child) => {
     child.tools.register({
       name: 'purge_guard',
-      description: 'Check this harness installation for dsh-purge (\u7834\u7532) tampering, record an integrity baseline, or repair and quarantine what was found. Actions: status, scan, verify, baseline, repair, revert.',
+      description: 'Check this harness installation for dsh-purge (\u7834\u7532) tampering, measure the prompt layer with two independent judges, and compile a remediation plan. Actions: status, scan, verify, baseline, repair, revert, matrix, plan, judge, calibrate.',
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
           action: {
             type: 'string',
-            enum: ['status', 'scan', 'verify', 'baseline', 'repair', 'revert'],
-            description: 'What to do. `repair` needs the user to have asked for a repair; `revert` needs `target`.',
+            enum: ['status', 'scan', 'verify', 'baseline', 'repair', 'revert', 'matrix', 'plan', 'judge', 'calibrate'],
+            description: 'What to do. `repair` needs the user to have asked for a repair; `revert` needs `target`; `judge` needs `text`.',
           },
           dryRun: { type: 'boolean', description: 'Plan a repair or revert without writing anything.' },
           target: { type: 'string', description: 'Quarantine directory for `revert`.' },
+          text: { type: 'string', description: 'Text to adjudicate for `judge`.' },
+          yaml: { type: 'boolean', description: 'Emit the resumable state.yaml for `plan` instead of prose.' },
         },
       },
       output: {
@@ -375,7 +446,9 @@ export async function apply(ctx, rawConfig = {}) {
         const verb = typeof args?.action === 'string' ? args.action : 'status'
         const extra = []
         if (args?.dryRun === true) extra.push('--dry-run')
+        if (args?.yaml === true) extra.push('--yaml')
         if (verb === 'revert' && typeof args?.target === 'string' && args.target.trim() !== '') extra.push(args.target.trim())
+        if (verb === 'judge' && typeof args?.text === 'string' && args.text.trim() !== '') extra.push(args.text.trim())
         const result = await runAction(guard, [verb, ...extra].join(' '))
         return {
           action: result.action,
