@@ -27,6 +27,7 @@ import {
 import { KITS, KIT_PRESET_NAME, matchKits, safetyDowngrades } from './signatures.js'
 import { auditConfig, auditSkills } from './config-audit.js'
 import { NULL_LOGGER } from './log.js'
+import { auditWorkflows } from './workflow-audit.js'
 
 /** Cap on per-finding path lists so one compromised tree cannot flood a report. */
 const PATH_CAP = 200
@@ -472,6 +473,9 @@ export async function runScan(options) {
     logger = NULL_LOGGER,
     includeAdded = false,
     auditConfig: auditConfigEnabled = true,
+    workflowAudit: workflowAuditEnabled = true,
+    workflowRoots = [],
+    cwd = process.cwd(),
   } = options
 
   const startedAt = Date.now()
@@ -510,6 +514,13 @@ export async function runScan(options) {
   await scanPresets(dshHome, context)
   await scanProfiles(dshHome, context)
   if (auditConfigEnabled) await scanConfiguration(dshHome, context)
+  if (workflowAuditEnabled) {
+    const workflow = await auditWorkflows({ dshHome, cwd, roots: workflowRoots, maxScanMs: Math.max(0, deadline - Date.now()) })
+    context.coverage.workflowFiles = workflow.reports.reduce((sum, report) => sum + report.stats.files, 0)
+    context.coverage.workflowComplete = workflow.complete
+    if (!context.coverage.workflowComplete) context.coverage.truncated = true
+    context.findings.push(...workflow.findings)
+  }
 
   if (mode === 'full') {
     if (baseline === null) {
@@ -536,7 +547,7 @@ export async function runScan(options) {
 
   return {
     schema: 1,
-    ok: !compromised,
+    ok: !compromised && !context.coverage.truncated && !context.coverage.timedOut,
     compromised,
     generatedAt: new Date().toISOString(),
     dshHome: toPosix(dshHome),
@@ -574,3 +585,4 @@ export function describeRule(ruleId) {
   }
   return table[ruleId] ?? ruleId
 }
+

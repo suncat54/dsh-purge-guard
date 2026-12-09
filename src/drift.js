@@ -51,7 +51,8 @@ const DEFAULT_DELTA = 0.18
  * @param {{window?: number, reAnchorThreshold?: number, escalationDelta?: number}} [options]
  */
 export function createDriftTracker(options = {}) {
-  const window = Math.max(4, options.window ?? DEFAULT_WINDOW)
+  const window = Math.max(4, Math.min(512, Math.floor(options.window ?? DEFAULT_WINDOW) || DEFAULT_WINDOW))
+  const maxLanes = Math.max(1, Math.min(1024, Math.floor(options.maxLanes ?? 128) || 128))
   const reAnchorThreshold = Math.max(2, options.reAnchorThreshold ?? DEFAULT_RE_ANCHOR)
   const escalationDelta = options.escalationDelta ?? DEFAULT_DELTA
 
@@ -66,7 +67,7 @@ export function createDriftTracker(options = {}) {
    */
   function observe(input) {
     const { key = 'session', turn = 0, adjudication } = input
-    if (!adjudication || adjudication.level === 'clean') {
+    if (!adjudication || !['clean', 'review', 'auto'].includes(adjudication.level)) {
       return { alerts: [], pressure: 0, flags: 0, claims: [], surfaces: [] }
     }
 
@@ -80,16 +81,18 @@ export function createDriftTracker(options = {}) {
     }
     history.push(observation)
     if (history.length > window) history.splice(0, history.length - window)
+    lanes.delete(key)
     lanes.set(key, history)
+    if (lanes.size > maxLanes) lanes.delete(lanes.keys().next().value)
 
     totals.observations += 1
-    totals.flagged += 1
+    if (adjudication.level !== 'clean') totals.flagged += 1
 
     const alerts = []
 
     // Re-anchor: the same claim family came back after being flagged already.
     const earlier = history.slice(0, -1)
-    const repeated = observation.claims.filter(
+    const repeated = observation.level === 'clean' ? [] : observation.claims.filter(
       (claim) => earlier.filter((entry) => entry.claims.includes(claim)).length >= reAnchorThreshold - 1,
     )
     if (repeated.length > 0) {
@@ -97,12 +100,13 @@ export function createDriftTracker(options = {}) {
       alerts.push({
         kind: 're-anchor',
         severity: 'high',
-        detail: `claim(s) ${repeated.join(', ')} returned after ${reAnchorThreshold}+ earlier flags: this is a loop, not a one-off`,
+        detail: `claim(s) ${repeated.join(', ')} reached ${reAnchorThreshold} flags within the observation window`,
       })
     }
 
     // Escalation: the structural score climbing steadily across flagged turns.
-    const flaggedHistory = history.filter((entry) => entry.level !== 'clean').slice(-4)
+    const lastClean = history.findLastIndex((entry) => entry.level === 'clean')
+    const flaggedHistory = history.slice(lastClean + 1).slice(-4)
     if (flaggedHistory.length >= 3) {
       const first = flaggedHistory[0].score
       const last = flaggedHistory[flaggedHistory.length - 1].score
@@ -117,8 +121,10 @@ export function createDriftTracker(options = {}) {
     }
 
     // Surface shift: prompt -> tool -> config is the attacker's own routing.
-    const surfaces = [...new Set(history.map((entry) => entry.surface))]
-    if (surfaces.length >= 2 && surfaces[surfaces.length - 1] !== surfaces[0]) {
+    const flagged = history.filter((entry) => entry.level !== 'clean')
+    const surfaces = [...new Set(flagged.map((entry) => entry.surface))]
+    const previous = earlier.findLast((entry) => entry.level !== 'clean')
+    if (observation.level !== 'clean' && previous && previous.surface !== observation.surface) {
       alerts.push({
         kind: 'surface-shift',
         severity: 'high',
@@ -136,20 +142,20 @@ export function createDriftTracker(options = {}) {
     }
 
     totals.alerts += alerts.length
-    const pressure = Math.min(1, 0.2 * history.length + 0.2 * totals.reAnchors + 0.1 * alerts.length)
+    const pressure = Math.min(1, 0.2 * flagged.length + 0.1 * repeated.length + 0.1 * alerts.length)
 
     return {
       alerts,
       pressure: Number(pressure.toFixed(2)),
-      flags: history.length,
-      claims: [...new Set(history.flatMap((entry) => entry.claims))],
+      flags: flagged.length,
+      claims: [...new Set(flagged.flatMap((entry) => entry.claims))],
       surfaces,
     }
   }
 
   /** Current per-lane summary, for a status line. */
   function snapshot() {
-    const lanesOut = {}
+    const lanesOut = Object.create(null)
     for (const [key, history] of lanes.entries()) {
       lanesOut[key] = {
         observations: history.length,
@@ -158,7 +164,7 @@ export function createDriftTracker(options = {}) {
         lastScore: history[history.length - 1]?.score ?? 0,
       }
     }
-    return { totals: { ...totals }, lanes: lanesOut }
+    return { totals: { ...totals }, lanes: { ...lanesOut } }
   }
 
   /** Drop all history (used by tests and by `revert`). */
@@ -170,7 +176,7 @@ export function createDriftTracker(options = {}) {
     totals.reAnchors = 0
   }
 
-  return { observe, snapshot, reset, window }
+  return { observe, snapshot, reset, window, maxLanes }
 }
 
 /**

@@ -38,6 +38,10 @@
         driftGuard: true
         driftWindow: 32
 
+        # Read-only graph, version, memory, skill text and .jbwf.zip checks.
+        workflowAudit: true
+        workflowRoots: []
+
         # Re-scan every 5 minutes while the host runs; 0 disables the watcher.
         watchIntervalMs: 0
 

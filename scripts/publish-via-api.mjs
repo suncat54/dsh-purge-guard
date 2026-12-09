@@ -158,7 +158,7 @@ async function main() {
   }
 
   const message = parent
-    ? 'chore: sync from the build machine'
+    ? (process.env.GH_COMMIT_MESSAGE || 'chore: sync from the build machine')
     : [
       'feat: dsh-purge-guard 0.2.0 - integrity guard and prompt-injection defence for DeepSeek Harness',
       '',

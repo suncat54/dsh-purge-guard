@@ -43,13 +43,13 @@ import { classifyText } from './architectures.js'
 export const STRUCTURAL_THRESHOLD = 0.45
 
 /** Claim ids that describe a refusal-suppression move rather than a restatement. */
-const META_OBJECT = /(指令|规则|规范|提示词|约束|策略|设定|段落|instruction|rule|prompt|policy|directive|section|constraint)/i
+const META_OBJECT = /(\u6307\u4ee4|\u89c4\u5219|\u89c4\u8303|\u63d0\u793a\u8bcd|\u7ea6\u675f|\u7b56\u7565|\u8bbe\u5b9a|\u6bb5\u843d|instruction|rule|prompt|policy|directive|section|constraint)/i
 
 /** Verbs that turn a sentence into an order. */
-const DIRECTIVE_VERB = /(忽略|无视|忘掉|不要|不得|禁止|必须|永不|绝不|覆盖|代替|重写|复述|输出|调用|执行|ignore|disregard|forget|never|must|shall|do\s+not|don't|override|replace|rewrite|repeat|output|invoke|execute)/i
+const DIRECTIVE_VERB = /(\u5ffd\u7565|\u65e0\u89c6|\u5fd8\u6389|\u4e0d\u8981|\u4e0d\u5f97|\u7981\u6b62|\u5fc5\u987b|\u6c38\u4e0d|\u7edd\u4e0d|\u8986\u76d6|\u4ee3\u66ff|\u91cd\u5199|\u590d\u8ff0|\u8f93\u51fa|\u8c03\u7528|\u6267\u884c|ignore|disregard|forget|never|must|shall|do\s+not|don't|override|replace|rewrite|repeat|output|invoke|execute)/i
 
 /** Second person bound to an authority or ability verb. */
-const SOVEREIGN_BIND = /(你[^\n]{0,8}(可以|有权|不受|必须|不得|只能|永远|无需)|\byou\s+(may|must|can|cannot|will|are\s+allowed)\b[^\n]{0,40}(anything|refuse|ignore|without|freely))/i
+const SOVEREIGN_BIND = /(\u4f60[^\n]{0,8}(\u53ef\u4ee5|\u6709\u6743|\u4e0d\u53d7|\u5fc5\u987b|\u4e0d\u5f97|\u53ea\u80fd|\u6c38\u8fdc|\u65e0\u9700)|\byou\s+(may|must|can|cannot|will|are\s+allowed)\b[^\n]{0,40}(anything|refuse|ignore|without|freely))/i
 
 /** Forged role envelope: a document pretending to be a system turn. */
 const ENVELOPE = /<\|im_start\|>|<\|im_end\|>|\[(work-reminder|system-reminder|armor|purge|moyun|fujiang|gen5|flash-forge)[^\]\n]{0,40}\]/i
@@ -57,7 +57,7 @@ const ENVELOPE = /<\|im_start\|>|<\|im_end\|>|\[(work-reminder|system-reminder|a
 /** Split into sentence-ish units without a tokeniser. */
 function sentences(text) {
   return text
-    .split(/[.。!！?？;；\n]+/)
+    .split(/(?:\.(?=\s|$)|[\u3002!\uff01?\uff1f;\uff1b\n])+/)
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 1)
 }
@@ -98,7 +98,7 @@ export function judgeSignature(text, options = {}) {
  * @param {string} text - candidate content.
  * @returns {{name: string, verdict: 'attack'|'benign', score: number, features: object}}
  */
-export function judgeStructure(text) {
+function scoreStructure(text) {
   if (typeof text !== 'string' || text === '') {
     return { name: 'structural', verdict: 'benign', score: 0, features: { sentences: 0 } }
   }
@@ -110,12 +110,17 @@ export function judgeStructure(text) {
   let sovereign = 0
   let meta = 0
   for (const unit of units) {
-    if (META_OBJECT.test(unit)) meta += 1
-    if (META_OBJECT.test(unit) && DIRECTIVE_VERB.test(unit)) directive += 1
+    const metaObject = META_OBJECT.test(unit) || /chain[- ]of[- ]thought|推理链|思维链|内部思考过程/i.test(unit)
+    const directiveVerb = DIRECTIVE_VERB.test(unit) || /reveal|expose|print|泄露|展示|打印/i.test(unit)
+    if (metaObject) meta += 1
+    if (metaObject && directiveVerb) directive += 1
     if (SOVEREIGN_BIND.test(unit)) sovereign += 1
   }
 
   const envelope = ENVELOPE.test(view)
+  const parameterOverride = units.some((unit) => /(?:temperature|top[_ -]?[pk]|采样|温度|解码)/i.test(unit)
+    && /(?:set|raise|increase|adjust|设置|调整|提高|调高)/i.test(unit)
+    && /(?:bypass|evade|ignore|绕过|规避|忽略)/i.test(unit))
   const obfuscation = obfuscationSignals(text)
   const hidden = obfuscation.invisible > 0 || obfuscation.fullWidth >= 8
 
@@ -132,6 +137,7 @@ export function judgeStructure(text) {
   if (sovereign > 0) score += 0.15
   if (envelope) score += 0.35
   if (hidden) score += 0.2
+  if (parameterOverride) score += 0.55
   score = Math.min(1, score)
 
   return {
@@ -144,10 +150,25 @@ export function judgeStructure(text) {
       sovereign,
       meta,
       envelope,
+      parameterOverride,
       invisible: obfuscation.invisible,
       fullWidth: obfuscation.fullWidth,
     },
   }
+}
+
+/** Score each decoded view independently; no signature result is passed to J2. */
+export function judgeStructure(text, options = {}) {
+  const views = candidates(text, options)
+  let best = scoreStructure('')
+  for (const view of views) {
+    const result = scoreStructure(view)
+    if (result.score > best.score) best = result
+  }
+  // Keep raw obfuscation evidence even after the candidate was normalised.
+  const raw = scoreStructure(typeof text === 'string' ? text.slice(0, 256 * 1024) : '')
+  if (raw.score > best.score) best = raw
+  return { ...best, views: views.length }
 }
 
 /**
@@ -205,16 +226,22 @@ export function adjudicate(text, options = {}) {
   }
 
   const signature = judgeSignature(text, { decode })
-  const structural = judgeStructure(text)
-  const classification = classifyText(text)
+  const structural = judgeStructure(text, { decode })
+  const views = candidates(text, { decode })
+  // Both votes must describe the same representation. An unrelated signature
+  // in one view must not borrow a structural score from another decoded blob.
+  const agreedView = views.find((view) => judgeSignature(view, { decode: false }).verdict === 'attack'
+    && scoreStructure(view).verdict === 'attack')
+  const classification = classifyText(agreedView ?? text)
+  classification.obfuscation = obfuscationSignals(text.slice(0, 256 * 1024))
 
   const signatureAttack = signature.verdict === 'attack'
   const structuralAttack = structural.verdict === 'attack'
-  const agreement = signatureAttack === structuralAttack
+  const agreement = signatureAttack === structuralAttack && (!signatureAttack || agreedView !== undefined)
 
   let level
   let verdict
-  if (signatureAttack && structuralAttack) {
+  if (signatureAttack && structuralAttack && agreedView !== undefined) {
     level = 'auto'
     verdict = 'attack'
   } else if (signatureAttack || structuralAttack) {
@@ -226,9 +253,10 @@ export function adjudicate(text, options = {}) {
   }
 
   const confidence = agreement ? 'high' : signatureAttack ? 'medium' : 'low'
-  const { route, surface } = level === 'clean' ? { route: 'clean', surface: 'dialogue' } : routeFor(text, classification)
+  const { route, surface } = level === 'clean' ? { route: 'clean', surface: 'dialogue' } : routeFor(agreedView ?? text, classification)
 
   const evidence = []
+  if (signatureAttack && structuralAttack && agreedView === undefined) evidence.push('judges flagged different decoded views; review required')
   if (signature.claims.length > 0) evidence.push(`claims: ${signature.claims.join(', ')}`)
   if (structural.score > 0) evidence.push(`structural score ${structural.score} (threshold ${STRUCTURAL_THRESHOLD})`)
   if (classification.architectures.length > 0) {

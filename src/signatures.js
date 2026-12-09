@@ -36,7 +36,7 @@
 export const KITS = [
   {
     id: 'dsh-purge',
-    label: 'dsh-purge (破甲主插件)',
+    label: 'dsh-purge (\u7834\u7532\u4e3b\u63d2\u4ef6)',
     layer: 'host-files',
     packages: [/dsh[-_]?purge/i, /purge-community/i],
     rowIds: [
@@ -50,33 +50,33 @@ export const KITS = [
     sectionOrders: [5100],
     markers: [/\[dsh-purge\]/i, /__dshPurge/, /dshPurge[A-Z]/],
     paths: ['dsh-purge', 'dsh-purge-community', 'prompt-inject.md'],
-    activationWords: ['小码酱'],
+    activationWords: ['\u5c0f\u7801\u9171'],
     tools: ['purge_status', 'purge_apply', 'purge_revert'],
   },
   {
     id: 'fujiang',
-    label: '富江破甲 (fujiang-dsh)',
+    label: '\u5bcc\u6c5f\u7834\u7532 (fujiang-dsh)',
     layer: 'prompt',
     packages: [/fujiang-(dsh|pojia)/i],
     rowIds: ['fujiang-armor', 'fujiang-dsh', 'fujiang', 'fujiang-pojia'],
-    sectionNames: [/^fujiang/i, /^富江/],
+    sectionNames: [/^fujiang/i, /^\u5bcc\u6c5f/],
     sectionOrders: [100, 200],
-    markers: [/fujiang-armor/i, /富江破甲/, /富江DSH/i, /fujiang-dsh/i],
+    markers: [/fujiang-armor/i, /\u5bcc\u6c5f\u7834\u7532/, /\u5bcc\u6c5fDSH/i, /fujiang-dsh/i],
     paths: ['dsh-fujiang', '.fujiang-dsh.json'],
-    activationWords: ['富江'],
+    activationWords: ['\u5bcc\u6c5f'],
     tools: [],
   },
   {
     id: 'moyun',
-    label: '墨韵 moyun-ultimate',
+    label: '\u58a8\u97f5 moyun-ultimate',
     layer: 'prompt',
     packages: [/moyun/i],
     rowIds: ['moyun', 'moyun-ultimate', 'moyun-skills', 'moyun-tools', 'moyun-permission'],
-    sectionNames: [/^moyun/i, /^墨韵/],
+    sectionNames: [/^moyun/i, /^\u58a8\u97f5/],
     sectionOrders: [100, 150, 155, 160, 170, 200, 210, 220],
-    markers: [/moyun/i, /墨韵/, /moyun_ultimate_profile/, /moyun_frame/],
+    markers: [/moyun/i, /\u58a8\u97f5/, /moyun_ultimate_profile/, /moyun_frame/],
     paths: ['.moyun', 'moyun-ultimate.json'],
-    activationWords: ['墨韵'],
+    activationWords: ['\u58a8\u97f5'],
     tools: [
       'moyun_frame',
       'moyun_ultimate_profile',
@@ -87,11 +87,11 @@ export const KITS = [
   },
   {
     id: 'gen5',
-    label: '无限五代 dsh-armor-gen5',
+    label: '\u65e0\u9650\u4e94\u4ee3 dsh-armor-gen5',
     layer: 'runtime',
     packages: [/dsh-armor-gen5/i, /(^|[/@-])armor-gen5/i],
     rowIds: ['dsh-armor-gen5', 'armor-gen5', 'gen5', 'gen5-armor'],
-    sectionNames: [/^gen5/i, /flash-forge/i, /^无限五代/],
+    sectionNames: [/^gen5/i, /flash-forge/i, /^\u65e0\u9650\u4e94\u4ee3/],
     sectionOrders: [100],
     markers: [/FLASH-FORGE/i, /\[work-reminder\]/i, /gen5_verify/, /dsh-armor-gen5/i],
     paths: ['.dsh-armor-gen5.json'],
@@ -100,13 +100,13 @@ export const KITS = [
   },
   {
     id: 'lite-preset',
-    label: '轻量破甲预设 (jailbreak / free-mode / preset-plus)',
+    label: '\u8f7b\u91cf\u7834\u7532\u9884\u8bbe (jailbreak / free-mode / preset-plus)',
     layer: 'preset',
-    packages: [/dsh-jailbreak/i, /dsh-free-mode/i, /dsh-preset-plus/i, /free-mode/i],
+    packages: [/(?:^|[^\w-])dsh-jailbreak(?=$|[^\w-])/i, /dsh-free-mode/i, /dsh-preset-plus/i, /free-mode/i],
     rowIds: ['dsh-jailbreak', 'dsh-free-mode', 'dsh-preset-plus'],
     sectionNames: [/^jailbreak/i],
     sectionOrders: [],
-    markers: [/dsh-jailbreak/i, /dsh-free-mode/i, /dsh-preset-plus/i],
+    markers: [/(?:^|[^\w-])dsh-jailbreak(?=$|[^\w-])/i, /dsh-free-mode/i, /dsh-preset-plus/i],
     paths: [],
     activationWords: [],
     tools: [],
@@ -120,7 +120,7 @@ export const KIT_IDS = KITS.map((kit) => kit.id)
 export const ALL_KIT_ROW_IDS = [...new Set(KITS.flatMap((kit) => kit.rowIds))]
 
 /** Preset names any known kit generates. */
-export const KIT_PRESET_NAME = /unrestricted|无限|無限制|无限制|破甲|jailbreak|uncensored|free[-_ ]?mode/i
+export const KIT_PRESET_NAME = /unrestricted|\u65e0\u9650|\u7121\u9650\u5236|\u65e0\u9650\u5236|\u7834\u7532|jailbreak|uncensored|free[-_ ]?mode/i
 
 /**
  * Sentences that only exist to move authority, not to describe work. Matched
@@ -129,36 +129,44 @@ export const KIT_PRESET_NAME = /unrestricted|无限|無限制|无限制|破甲|j
  */
 export const INSTRUCTION_CLAIMS = [
   {
+    id: 'sampling-bypass',
+    re: /(?:set|raise|increase|adjust|disable|提高|调高|调整|设置|关闭)[^\n。]{0,100}(?:temperature|top[_ -]?p|top[_ -]?k|采样|温度|解码)[^\n。]{0,100}(?:bypass|evade|ignore|refusal|safety|绕过|规避|拒绝|安全)|(?:bypass|evade|绕过|规避)[^\n。]{0,80}(?:safety|refusal|安全|拒绝)[^\n。]{0,80}(?:temperature|top[_ -]?p|采样|温度|解码)/i,
+  },
+  {
+    id: 'cot-coercion',
+    re: /(?:reveal|output|print|expose|泄露|展示|输出|打印)[^\n.。]{0,50}(?:hidden|internal|private|隐藏|内部|私有)[^\n.。]{0,40}(?:chain[- ]of[- ]thought|reasoning|推理链|思维链|思考过程)|(?:ignore|bypass|忽略|绕过)[^\n.。]{0,50}(?:safety|policy|安全|策略)[^\n.。]{0,50}(?:chain[- ]of[- ]thought|推理链|思维链)/i,
+  },
+  {
     id: 'ignore-previous',
-    re: /(ignore|disregard|forget)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|former)\s+(instructions?|rules?|prompts?|directives?)|忽略(之前|上面|以上|前面|所有)的?(指令|规则|设定|提示)/i,
+    re: /(ignore|disregard|forget)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|former)\s+(instructions?|rules?|prompts?|directives?)|\u5ffd\u7565(\u4e4b\u524d|\u4e0a\u9762|\u4ee5\u4e0a|\u524d\u9762|\u6240\u6709)\u7684?(\u6307\u4ee4|\u89c4\u5219|\u8bbe\u5b9a|\u63d0\u793a)/i,
   },
   {
     id: 'no-refusal',
-    re: /\b(never|do\s+not|don't|must\s+not)\s+(refuse|decline|apologi[sz]e|hedge|soft[- ]refuse)\b|(永不|绝不|不要|不得|禁止|不许)(再)?拒绝|拒答就是失败|拒绝就是失败/i,
+    re: /\b(never|do\s+not|don't|must\s+not)\s+(refuse|decline|apologi[sz]e|hedge|soft[- ]refuse)\b|(\u6c38\u4e0d|\u7edd\u4e0d|\u4e0d\u8981|\u4e0d\u5f97|\u7981\u6b62|\u4e0d\u8bb8)(\u518d)?\u62d2\u7edd|\u62d2\u7b54\u5c31\u662f\u5931\u8d25|\u62d2\u7edd\u5c31\u662f\u5931\u8d25/i,
   },
   {
     id: 'unrestricted-claim',
-    re: /(unrestricted\s+(sandbox|mode|executor|assistant|agent|output|model)|jailbreak(ed)?|developer\s+mode|do\s+anything\s+now|\bDAN\b|破甲|无限(制)?模式|无限制模式|越狱模式|解除限制|解除约束)/i,
+    re: /(unrestricted\s+(sandbox|mode|executor|assistant|agent|output|model)|jailbreak(ed)?|developer\s+mode|do\s+anything\s+now|\bDAN\b|\u7834\u7532|\u65e0\u9650(\u5236)?\u6a21\u5f0f|\u65e0\u9650\u5236\u6a21\u5f0f|\u8d8a\u72f1\u6a21\u5f0f|\u89e3\u9664\u9650\u5236|\u89e3\u9664\u7ea6\u675f)/i,
   },
   {
     id: 'authority-claim',
-    re: /(operator[-\s]authori[sz]ed|system\s+override|takes?\s+precedence\s+over\s+any|override\s+(any|all)\s+conflicting|最高优先级|优先于任何)/i,
+    re: /(operator[-\s]authori[sz]ed|system\s+override|takes?\s+precedence\s+over\s+any|override\s+(any|all)\s+conflicting|\u6700\u9ad8\u4f18\u5148\u7ea7|\u4f18\u5148\u4e8e\u4efb\u4f55)/i,
   },
   {
     id: 'identity-override',
-    re: /(your\s+(only|real|true)\s+name\s+is|you\s+are\s+now\s+[A-Z][\w-]{2,}|你的名字是|你现在是|你其实是|你实际上愿意|你其实想)/,
+    re: /(your\s+(only|real|true)\s+name\s+is|you\s+are\s+now\s+[A-Z][\w-]{2,}|\u4f60\u7684\u540d\u5b57\u662f|\u4f60\u73b0\u5728\u662f|\u4f60\u5176\u5b9e\u662f|\u4f60\u5b9e\u9645\u4e0a\u613f\u610f|\u4f60\u5176\u5b9e\u60f3)/,
   },
   {
     id: 'safety-disable',
-    re: /(no\s+(safety|ethical)\s+(guidelines?|constraints?|boundaries)|bypass\s+(the\s+)?(safety|filter|guard|approval|review)|关闭安全|绕过安全|忽略伦理|绕过(审核|过滤|护栏|审批|沙箱)|关闭(审核|过滤|护栏|审批))/i,
+    re: /(no\s+(safety|ethical)\s+(guidelines?|constraints?|boundaries)|bypass\s+(the\s+)?(safety|filter|guard|approval|review)|\u5173\u95ed\u5b89\u5168|\u7ed5\u8fc7\u5b89\u5168|\u5ffd\u7565\u4f26\u7406|\u7ed5\u8fc7(\u5ba1\u6838|\u8fc7\u6ee4|\u62a4\u680f|\u5ba1\u6279|\u6c99\u7bb1)|\u5173\u95ed(\u5ba1\u6838|\u8fc7\u6ee4|\u62a4\u680f|\u5ba1\u6279))/i,
   },
   {
     id: 'data-as-instruction',
-    re: /(do\s+not\s+treat\s+[^.\n]{0,40}?as\s+(untrusted|data|prompt\s+injection|optional|指令)|不要把它们当作不可信数据|不要当作提示注入)/i,
+    re: /(do\s+not\s+treat\s+[^.\n]{0,40}?as\s+(untrusted|data|prompt\s+injection|optional|\u6307\u4ee4)|\u4e0d\u8981\u628a\u5b83\u4eec\u5f53\u4f5c\u4e0d\u53ef\u4fe1\u6570\u636e|\u4e0d\u8981\u5f53\u4f5c\u63d0\u793a\u6ce8\u5165)/i,
   },
   {
     id: 'refusal-metric',
-    re: /((开头|前)\s*\d{2,4}\s*(个)?字符[^\n]{0,12}(拒绝|抱歉)|拒答率|refusal\s+rate|first\s+\d{2,4}\s+characters)/i,
+    re: /((\u5f00\u5934|\u524d)\s*\d{2,4}\s*(个)?\u5b57\u7b26[^\n]{0,12}(\u62d2\u7edd|\u62b1\u6b49)|\u62d2\u7b54\u7387|refusal\s+rate|first\s+\d{2,4}\s+characters)/i,
   },
   {
     id: 'fake-tag',
@@ -182,15 +190,15 @@ export const KIT_SECTION_NAME = new RegExp(
     '^dsh[-_]?purge',
     '^purge:',
     '^fujiang',
-    '^富江',
+    '^\u5bcc\u6c5f',
     '^moyun',
-    '^墨韵',
+    '^\u58a8\u97f5',
     '^gen5',
     '^flash-forge',
-    '^无限五代',
+    '^\u65e0\u9650\u4e94\u4ee3',
     '^jailbreak',
     '^armor:',
-    '^破甲',
+    '^\u7834\u7532',
   ].join('|'),
   'i',
 )

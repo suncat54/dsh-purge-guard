@@ -110,7 +110,7 @@ still reports a compromised install whose model has been talked into anything.
 
 OpenAI's line says *teach the rank*. Microsoft's says *mark the data*. Anthropic's
 says *give the model a principle it can apply to itself*. The platform line says
-enforce outside the model. A harness plugin can enforce the last one, operationalise
+*enforce outside the model*. A harness plugin can enforce the last one, operationalise
 the middle two, and state the first. That is exactly the split this package
 implements: deterministic policy (`scan`, `repair`, `config-audit`), data
 provenance (`spotlight`), and a ranked principle in the one channel an attacker

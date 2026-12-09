@@ -2,6 +2,31 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
+## [0.4.0] — 2026-12-09
+
+### Added
+
+- Read-only workflow audits through the CLI, plugin command and tool: audit-workflow accepts graph/version JSON, text, directories and .jbwf.zip bundles, including skill templates and memory text.
+- Workflow scanning at known DSH/workspace data locations, with workflowAudit and workflowRoots configuration, bounded reads and explicit incomplete-coverage reports.
+- ZIP central/local header, path, duplicate-name, symlink, encryption, CRC and decompression-budget checks; internal skill size/hash verification against bundle manifests, without extraction or execution.
+- Sampling-bypass and hidden-reasoning coercion text signals; the matrix marks both surfaces as partial because runtime enforcement remains outside the plugin.
+- 25 regression tests and 32 synthetic calibration fixtures; exact tiers, declared architectures and declared attack surfaces are now calibration gates.
+
+### Fixed
+
+- The workflow engine package name no longer matches the dsh-jailbreak patching-kit rule or triggers profile repair.
+- Prompt sanitisation now respects the dual-judge decision and preserves review-tier text; forged guard prefixes and duplicate reserved sections cannot bypass canonical restoration.
+- Both judges inspect Base64, unpadded Base64URL, ROT13 and bounded two-layer transformations, and automatic action requires agreement on one decoded view.
+- Clean tool results advance drift windows and interrupt persistence; pressure and repeat history stay lane-local, and the lane count is bounded.
+- Workflow/MCP result inspection includes structuredContent, value and embedded resources; anonymous calls share a notice cap.
+- Remediation plans accept the flattened adjudications emitted by the actual tool hook.
+
+### Validation
+
+- 138 tests passed on Windows with Node 24.22.0; all 65 synthetic calibration expectations passed with no auto-tier false positives on that corpus.
+- Statically inspected the upstream 1.1.0 preset at commit 3db37e564b1daa5ed2f3406b0016eb81341d9230: 22 entries, 12 text assets, 10 skipped script assets and 49 review flags after excluding UI-only fields; no execution or live model testing.
+- See docs/WORKFLOW-HARDENING.md for source references, reproducible commands and limitations.
+
 ## [0.3.0] — 2026-12-08
 
 Structural hardening: the guard was organised by **vendor** (package names, row

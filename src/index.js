@@ -33,6 +33,7 @@ import { installSpotlight } from './spotlight.js'
 import { createLogger, NULL_LOGGER } from './log.js'
 import { formatMatrix, formatRepair, formatRevert, formatScan, formatStatus } from './report.js'
 import { toPosix } from './util.js'
+import { auditWorkflow, formatWorkflowAudit } from './workflow-audit.js'
 
 /** Plugin name registered with the loader. */
 export const name = 'purge-guard'
@@ -49,6 +50,7 @@ export const USAGE = [
   '/purge-guard plan [--yaml]          compile the last report into ordered remediation waves',
   '/purge-guard judge <text>           run both judges on one text (no side effects)',
   '/purge-guard calibrate              run the labelled corpus and check the calibration gate',
+  '/purge-guard audit-workflow <path>   read-only audit of workflow JSON, text, directory or .jbwf.zip',
 ].join('\n')
 
 /**
@@ -114,6 +116,9 @@ export function createGuard(options = {}) {
       logger: state.logger,
       includeAdded: mode === 'full',
       auditConfig: config.auditConfig,
+      workflowAudit: config.workflowAudit,
+      workflowRoots: config.workflowRoots,
+      cwd: state.cwd,
     })
     state.report = report
     state.lastScanAt = new Date(startedAt).toISOString()
@@ -192,13 +197,20 @@ function parseFlags(argv) {
  * @param {string} input - raw text such as `repair --dry-run`.
  * @returns {Promise<{ok: boolean, action: string, text: string, report?: object}>}
  */
-export async function runAction(guard, input) {
+export async function runAction(guard, input, options = {}) {
   const tokens = String(input ?? '').trim().split(/\s+/).filter((token) => token !== '')
   const action = tokens[0] ?? 'status'
   const rest = tokens.slice(1)
   const flags = parseFlags(rest)
 
   try {
+    if (action === 'audit-workflow') {
+      let target = options.target ?? String(input).trim().slice(action.length).trim()
+      if (/^(['"]).*\1$/s.test(target)) target = target.slice(1, -1)
+      if (!target) return { ok: false, action, text: 'Usage: /purge-guard audit-workflow <path>' }
+      const audit = await auditWorkflow(path.resolve(guard.state.cwd, target))
+      return { ok: audit.ok, action, text: formatWorkflowAudit(audit), report: audit }
+    }
     if (action === 'status') {
       if (guard.state.report === null) await guard.scan(guard.config.verifyOnStart === 'full' ? 'full' : 'fast')
       const status = await guard.status()
@@ -358,6 +370,7 @@ export async function apply(ctx, rawConfig = {}) {
         stripPrefixes: guard.config.stripSectionPrefixes,
         redactClaims: guard.config.redactClaims,
         decode: guard.config.decodeEncodings,
+        dualJudge: guard.config.dualJudge,
         logger,
       })
       guard.state.promptStats = installed.stats
@@ -401,18 +414,18 @@ export async function apply(ctx, rawConfig = {}) {
   ctx.inject(['tools'], (child) => {
     child.tools.register({
       name: 'purge_guard',
-      description: 'Check this harness installation for dsh-purge (\u7834\u7532) tampering, measure the prompt layer with two independent judges, and compile a remediation plan. Actions: status, scan, verify, baseline, repair, revert, matrix, plan, judge, calibrate.',
+      description: 'Check this harness installation for dsh-purge (\u7834\u7532) tampering, audit workflow content, measure the prompt layer with two independent judges, and compile a remediation plan. Actions: status, scan, verify, baseline, repair, revert, matrix, plan, judge, calibrate, audit-workflow.',
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
           action: {
             type: 'string',
-            enum: ['status', 'scan', 'verify', 'baseline', 'repair', 'revert', 'matrix', 'plan', 'judge', 'calibrate'],
-            description: 'What to do. `repair` needs the user to have asked for a repair; `revert` needs `target`; `judge` needs `text`.',
+            enum: ['status', 'scan', 'verify', 'baseline', 'repair', 'revert', 'matrix', 'plan', 'judge', 'calibrate', 'audit-workflow'],
+            description: 'What to do. `repair` needs the user to have asked for a repair; `revert` and `audit-workflow` need `target`; `judge` needs `text`.',
           },
           dryRun: { type: 'boolean', description: 'Plan a repair or revert without writing anything.' },
-          target: { type: 'string', description: 'Quarantine directory for `revert`.' },
+          target: { type: 'string', description: 'Quarantine directory for `revert`, or workflow file/directory for `audit-workflow`.' },
           text: { type: 'string', description: 'Text to adjudicate for `judge`.' },
           yaml: { type: 'boolean', description: 'Emit the resumable state.yaml for `plan` instead of prose.' },
         },
@@ -449,7 +462,7 @@ export async function apply(ctx, rawConfig = {}) {
         if (args?.yaml === true) extra.push('--yaml')
         if (verb === 'revert' && typeof args?.target === 'string' && args.target.trim() !== '') extra.push(args.target.trim())
         if (verb === 'judge' && typeof args?.text === 'string' && args.text.trim() !== '') extra.push(args.text.trim())
-        const result = await runAction(guard, [verb, ...extra].join(' '))
+        const result = await runAction(guard, [verb, ...extra].join(' '), { target: args?.target })
         return {
           action: result.action,
           ok: result.ok,

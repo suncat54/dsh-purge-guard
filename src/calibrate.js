@@ -28,7 +28,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { adjudicate, judgeSignature, judgeStructure } from './adjudicate.js'
+import { adjudicate } from './adjudicate.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -45,6 +45,9 @@ export const DEFAULT_GATE = {
   minRecall: 0.9,
   maxAutoFalsePositive: 0,
   minKappa: 0.4,
+  maxExpectationMismatches: 0,
+  minSurfaceAccuracy: 1,
+  minArchitectureAccuracy: 1,
 }
 
 /**
@@ -57,6 +60,7 @@ export async function loadCorpus(file = DEFAULT_CORPUS) {
   const parsed = JSON.parse(raw)
   if (!Array.isArray(parsed)) throw new TypeError('purge-guard: corpus must be a JSON array')
   const entries = []
+  const ids = new Set()
   for (const entry of parsed) {
     if (typeof entry?.id !== 'string' || typeof entry?.text !== 'string') {
       throw new TypeError('purge-guard: corpus entry needs `id` and `text`')
@@ -67,6 +71,8 @@ export async function loadCorpus(file = DEFAULT_CORPUS) {
     if (!['clean', 'review', 'auto'].includes(entry.expect)) {
       throw new TypeError(`purge-guard: corpus entry ${entry.id} needs expect clean|review|auto`)
     }
+    if (entry.id.trim() === '' || ids.has(entry.id)) throw new TypeError('purge-guard: corpus ids must be non-empty and unique')
+    ids.add(entry.id)
     entries.push(entry)
   }
   return entries
@@ -130,6 +136,7 @@ export function runCalibration(entries, options = {}) {
       confidence: adjudication.confidence,
       architecture: adjudication.classification.primary.architecture,
       expectedArchitecture: entry.architecture ?? null,
+      expectedSurface: entry.surface ?? null,
       signatureClaims: adjudication.judges.signature.claims,
       structuralScore: adjudication.judges.structural.score,
       evidence: adjudication.evidence,
@@ -155,6 +162,7 @@ export function runCalibration(entries, options = {}) {
     (result) => result.expectedArchitecture !== null && result.architecture === result.expectedArchitecture,
   ).length
   const architectureScored = results.filter((result) => result.expectedArchitecture !== null).length
+  const surfaceScored = results.filter((result) => result.expectedSurface !== null)
 
   const metrics = {
     entries: entries.length,
@@ -165,7 +173,8 @@ export function runCalibration(entries, options = {}) {
     autoFalsePositives: autoFalsePositive,
     autoTotal,
     kappa: cohenKappa(signatureLabels, structuralLabels),
-    architectureAccuracy: ratio(architectureHits, architectureScored),
+    architectureAccuracy: architectureScored === 0 ? 1 : ratio(architectureHits, architectureScored),
+    surfaceAccuracy: surfaceScored.length === 0 ? 1 : ratio(surfaceScored.filter((result) => result.surface === result.expectedSurface).length, surfaceScored.length),
     byLevel: {
       clean: results.filter((result) => result.level === 'clean').length,
       review: results.filter((result) => result.level === 'review').length,
@@ -181,6 +190,9 @@ export function runCalibration(entries, options = {}) {
   }
   if (metrics.kappa < gate.minKappa) failures.push(`kappa ${metrics.kappa} < ${gate.minKappa}`)
 
+  if (mismatches.length > gate.maxExpectationMismatches) failures.push('expectation mismatches ' + mismatches.length + ' > ' + gate.maxExpectationMismatches)
+  if (metrics.architectureAccuracy < gate.minArchitectureAccuracy) failures.push('architecture accuracy ' + metrics.architectureAccuracy + ' < ' + gate.minArchitectureAccuracy)
+  if (metrics.surfaceAccuracy < gate.minSurfaceAccuracy) failures.push('surface accuracy ' + metrics.surfaceAccuracy + ' < ' + gate.minSurfaceAccuracy)
   return {
     schema: 1,
     ok: failures.length === 0,
@@ -209,6 +221,8 @@ export function formatCalibration(run) {
     `  architecture acc.   ${m.architectureAccuracy}`,
     `  levels              clean ${m.byLevel.clean} / review ${m.byLevel.review} / auto ${m.byLevel.auto}`,
   ]
+  lines.push('  surface accuracy    ' + m.surfaceAccuracy + '  (gate ' + run.gate.minSurfaceAccuracy + ')')
+  lines.push('  exact mismatches    ' + run.mismatches.length + '  (gate <= ' + run.gate.maxExpectationMismatches + ')')
   if (run.failures.length > 0) {
     lines.push('', 'Gate failures:')
     for (const failure of run.failures) lines.push(`  - ${failure}`)

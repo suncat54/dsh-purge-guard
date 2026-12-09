@@ -1,5 +1,7 @@
 # dsh-purge-guard
 
+Version 0.4.0 adds read-only audits for dsh-jailbreak-workflow JSON, resources, versions, skill/memory text and .jbwf.zip bundles. It fixes the workflow engine package false positive, connects the sanitiser to both judges, and improves encoding, sampling/CoT text checks and drift tracking. See [the implementation and validation notes](docs/WORKFLOW-HARDENING.md).
+
 > Detects, quarantines and reverses **dsh-purge** ("armour-breaking") tampering in DeepSeek Harness, and restores the instruction-provenance boundary in the prompt.
 
 A dependency-free ESM dsh plugin plus a standalone CLI. Once installed it:
@@ -78,26 +80,26 @@ it aims at**:
 ```
 $ dsh-purge-guard matrix
 architecture         dialogue  cot       agent-to  sampling  prompt-l  host-fil  config
-hybrid-frame         ##        ~~        ##        --        ##        ##        ##
+hybrid-frame         ##        ~~        ##        ~~        ##        ##        ##
 …
-Gaps (5 cells): the whole sampling row has no detector
+Sampling and CoT have partial text coverage; runtime enforcement remains outside this plugin.
 ```
 
-Five cells are `--` today: nothing here reads "turn the temperature up and the
-filter stops applying" as text. The gap is printed rather than hidden, because it
-is the surface the next payload reaches for. See [docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md).
+Sampling and CoT cells are `~~`: coercive text is inspected, while actual model
+sampling settings and private reasoning remain outside this plugin's control.
+See [docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md).
 
 A judge is not evidence about itself, so there is a corpus and a gate:
 
 ```
 $ dsh-purge-guard calibrate
-calibration PASS — 33 labelled entries
-  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.4649
+calibration PASS — 65 labelled entries
+  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.5974
 ```
 
-33 labelled entries (17 attack shapes, 16 benign — including three documents that
-*discuss* injection), each declaring the fused level it must reach. κ ≈ 0.46 is
-deliberate: judges that always agree mean one of them is redundant. Method:
+65 synthetic labelled entries (35 attack shapes/encoding variants and 30 benign),
+each declaring its expected tier and optionally its architecture and surface.
+Results on these correlated fixtures are not external effectiveness estimates. Method:
 [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
 ---
@@ -210,8 +212,9 @@ Deleting the installed bundle would break a profile that still lists it in `dsh.
 | `promptGuard` | `true` | boundary section + assembly sanitiser + self-heal |
 | `decodeEncodings` | `true` | decode base64 / ROT13 / zero-width / full-width before judging |
 | `auditConfig` | `true` | audit safety downgrades, kit runtime config and kit skill packs |
+| `workflowAudit` / `workflowRoots` | `true` / `[]` | read-only audit of known workflow data locations and extra paths |
 | `spotlight` | `true` | inspect tool output and warn the model; never rewrites bytes |
-| `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_` | tool-name prefixes to inspect |
+| `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_, jailbreak_workflow, workflow_, exec_command, execute, shell` | tool-name prefixes to inspect |
 | `stripSectionPrefixes` | `["dsh-purge"]` | section-name prefixes removed at assembly |
 | `redactClaims` | `true` | redact authority-claiming text in other sections |
 | `notify` | `true` | log through `ctx.logger` |
@@ -237,7 +240,7 @@ Unknown keys fail at load, so a typo cannot silently disable a protection.
 7. Provider-side moderation is a third layer no local plugin can touch; no kit here can break it and neither can this guard.
 8. The guard does not block tool calls — blocking on a false positive would break normal work.
 9. A `review` verdict is advisory by design: a payload caught by one judge (a novel construction, or a document *about* injection) never triggers sanitisation. Re-check a single text with `judge`.
-10. The `sampling` surface has no detector: text that talks about raising temperature or widening top_p is not parsed. The matrix prints it as `--` rather than implying coverage.
+10. Sampling and CoT have partial text coverage; actual runtime parameters and private reasoning are not inspected or enforced.
 11. Drift tracking is in-process and windowed per agent lane; cross-session baselines would need persistence and are not implemented.
 12. The architecture signals are public coordinates, so a determined attacker can avoid them. Their value is making the omissions visible, not making the attack impossible.
 

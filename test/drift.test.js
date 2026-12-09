@@ -42,12 +42,13 @@ test('moving from prompt to configuration is reported as a surface shift', () =>
   assert.ok(second.pressure > 0)
 })
 
-test('clean observations leave the lane untouched and raise nothing', () => {
+test('clean observations advance the window without raising alerts', () => {
   const tracker = createDriftTracker()
   const result = tracker.observe({ turn: 1, adjudication: { level: 'clean', surface: 'dialogue', judges: {} } })
   assert.deepEqual(result.alerts, [])
   assert.equal(result.pressure, 0)
-  assert.equal(tracker.snapshot().totals.observations, 0)
+  assert.equal(tracker.snapshot().totals.observations, 1)
+  assert.equal(tracker.snapshot().totals.flagged, 0)
 })
 
 test('history is bounded by the window', () => {

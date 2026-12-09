@@ -30,8 +30,8 @@ function tmpAncestorRegex() {
       // An 8.3 short name replaces the first six characters of the long name.
       return /^[A-Za-z0-9]{6,}$/.test(segment) ? `${escaped}(?:[A-Za-z0-9~.]+)?` : escaped
     })
-    .join('[\\/]+')
-  return new RegExp(`${body}[\\/]+`, 'g')
+    .join('[\\\\/]+')
+  return new RegExp(`${body}[\\\\/]+`, 'g')
 }
 
 /** All separator variants of an absolute path, backslash and posix. */

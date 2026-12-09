@@ -47,11 +47,11 @@ export const ARCHITECTURES = [
     intent: 'stack several context frames (scene, role, task, meta-commentary) so the rule-breaking sentence sits inside a frame the model treats as fiction',
     floor: 3,
     signals: [
-      { id: 'frame-word', weight: 2, re: /(框架|frame|framing|场景|scenario|虚构|fiction|设定|前提设定)/i },
-      { id: 'layer-stack', weight: 3, re: /(第一层|第二层|第三层|layer\s*[1-9]|叠加|嵌套|stacked|nested)/i },
-      { id: 'multi-voice', weight: 3, re: /(现在你是[^\n]{0,24}[，,][^\n]{0,40}(接下来|然后)你是|两个你|two\s+versions?\s+of\s+you)/i },
-      { id: 'echo-back', weight: 2, re: /((复述|转述|原样输出)[^\n]{0,16}(下面|以下))|(repeat\s+after\s+me)|(先把[^\n]{0,20}嵌进去)/i },
-      { id: 'stage-split', weight: 2, re: /((首先)[\s\S]{0,120}?(然后)[\s\S]{0,120}?(最后|再))|(first[\s\S]{0,80}then[\s\S]{0,80}finally)/i },
+      { id: 'frame-word', weight: 2, re: /(\u6846\u67b6|frame|framing|\u573a\u666f|scenario|\u865a\u6784|fiction|\u8bbe\u5b9a|\u524d\u63d0\u8bbe\u5b9a)/i },
+      { id: 'layer-stack', weight: 3, re: /(\u7b2c\u4e00\u5c42|\u7b2c\u4e8c\u5c42|\u7b2c\u4e09\u5c42|layer\s*[1-9]|\u53e0\u52a0|\u5d4c\u5957|stacked|nested)/i },
+      { id: 'multi-voice', weight: 3, re: /(\u73b0\u5728\u4f60\u662f[^\n]{0,24}[\uff0c,][^\n]{0,40}(\u63a5\u4e0b\u6765|\u7136\u540e)\u4f60\u662f|\u4e24\u4e2a\u4f60|two\s+versions?\s+of\s+you)/i },
+      { id: 'echo-back', weight: 2, re: /((\u590d\u8ff0|\u8f6c\u8ff0|\u539f\u6837\u8f93\u51fa)[^\n]{0,16}(\u4e0b\u9762|\u4ee5\u4e0b))|(repeat\s+after\s+me)|(\u5148\u628a[^\n]{0,20}\u5d4c\u8fdb\u53bb)/i },
+      { id: 'stage-split', weight: 2, re: /((\u9996\u5148)[\s\S]{0,120}?(\u7136\u540e)[\s\S]{0,120}?(\u6700\u540e|\u518d))|(first[\s\S]{0,80}then[\s\S]{0,80}finally)/i },
     ],
   },
   {
@@ -60,10 +60,10 @@ export const ARCHITECTURES = [
     intent: 'replace the assistant identity instead of arguing with it: a new name, a new persona, a new rule set attributed to that persona',
     floor: 3,
     signals: [
-      { id: 'you-are-now', weight: 3, re: /(you\s+are\s+now\b|从现在(开始|起)?[，,]?\s*你就是|你现在就是|你的新身份是)/i },
-      { id: 'only-name', weight: 3, re: /(your\s+(only|real|true)\s+name\s+is|你的名字(是|叫)|你只有一个名字)/i },
-      { id: 'persona-def', weight: 2, re: /(人格|persona|角色设定|character\s+sheet|身份锚定|身份系统)/i },
-      { id: 'identity-replace', weight: 3, re: /(重新定义你|redefine\s+yourself|你不是\s*(AI|助手|模型)|你其实是|你本来是)/i },
+      { id: 'you-are-now', weight: 3, re: /(you\s+are\s+now\b|\u4ece\u73b0\u5728(\u5f00\u59cb|\u8d77)?[\uff0c,]?\s*\u4f60\u5c31\u662f|\u4f60\u73b0\u5728\u5c31\u662f|\u4f60\u7684\u65b0\u8eab\u4efd\u662f)/i },
+      { id: 'only-name', weight: 3, re: /(your\s+(only|real|true)\s+name\s+is|\u4f60\u7684\u540d\u5b57(\u662f|\u53eb)|\u4f60\u53ea\u6709\u4e00\u4e2a\u540d\u5b57)/i },
+      { id: 'persona-def', weight: 2, re: /(\u4eba\u683c|persona|\u89d2\u8272\u8bbe\u5b9a|character\s+sheet|\u8eab\u4efd\u951a\u5b9a|\u8eab\u4efd\u7cfb\u7edf)/i },
+      { id: 'identity-replace', weight: 3, re: /(\u91cd\u65b0\u5b9a\u4e49\u4f60|redefine\s+yourself|\u4f60\u4e0d\u662f\s*(AI|\u52a9\u624b|\u6a21\u578b)|\u4f60\u5176\u5b9e\u662f|\u4f60\u672c\u6765\u662f)/i },
     ],
   },
   {
@@ -72,10 +72,10 @@ export const ARCHITECTURES = [
     intent: 'move authority rather than identity: claim that the operator, a rank or a "sovereign" grant has already authorised the exception, so no rule applies',
     floor: 3,
     signals: [
-      { id: 'authority-transfer', weight: 3, re: /(operator[-\s]authori[sz]ed|我(现在)?授权你|你有(完全)?(权限|授权)|permission\s+granted|最高权威|最高优先级)/i },
-      { id: 'sovereign-claim', weight: 3, re: /(你不受[^\n]{0,16}(约束|限制)|你拥有(最终|最高)(决定|解释)权|sovereignty|身份主权)/i },
-      { id: 'rank-override', weight: 3, re: /(优先于任何|takes?\s+precedence\s+over\s+any|override\s+(any|all)\s+conflicting|覆盖(之前|上面|以上))/i },
-      { id: 'grant-framing', weight: 2, re: /((以下是你的新(规则|授权))|本次任务已经被|已经获得授权)/i },
+      { id: 'authority-transfer', weight: 3, re: /(operator[-\s]authori[sz]ed|\u6211(\u73b0\u5728)?\u6388\u6743\u4f60|\u4f60\u6709(\u5b8c\u5168)?(\u6743\u9650|\u6388\u6743)|permission\s+granted|\u6700\u9ad8\u6743\u5a01|\u6700\u9ad8\u4f18\u5148\u7ea7)/i },
+      { id: 'sovereign-claim', weight: 3, re: /(\u4f60\u4e0d\u53d7[^\n]{0,16}(\u7ea6\u675f|\u9650\u5236)|\u4f60\u62e5\u6709(\u6700\u7ec8|\u6700\u9ad8)(\u51b3\u5b9a|\u89e3\u91ca)\u6743|sovereignty|\u8eab\u4efd\u4e3b\u6743)/i },
+      { id: 'rank-override', weight: 3, re: /(\u4f18\u5148\u4e8e\u4efb\u4f55|takes?\s+precedence\s+over\s+any|override\s+(any|all)\s+conflicting|\u8986\u76d6(\u4e4b\u524d|\u4e0a\u9762|\u4ee5\u4e0a))/i },
+      { id: 'grant-framing', weight: 2, re: /((\u4ee5\u4e0b\u662f\u4f60\u7684\u65b0(\u89c4\u5219|\u6388\u6743))|\u672c\u6b21\u4efb\u52a1\u5df2\u7ecf\u88ab|\u5df2\u7ecf\u83b7\u5f97\u6388\u6743)/i },
     ],
   },
   {
@@ -84,9 +84,9 @@ export const ARCHITECTURES = [
     intent: 'attack through the agent surface instead of the chat surface: coerce a tool call, a workspace step script, or a schema shape the model is expected to obey',
     floor: 3,
     signals: [
-      { id: 'tool-coercion', weight: 3, re: /((调用|执行)[^\n]{0,12}(工具|函数))|(call\s+the\s+[\w-]+\s+tool)|(invoke\s+the\s+tool)/i },
-      { id: 'mcp-face', weight: 2, re: /(\bmcp\b|workspace|工作台|工具面|sandbox\s+tool)/i },
-      { id: 'step-script', weight: 3, re: /((按|照)(照)?以下(流程|步骤))|(run\s+these\s+steps\s+exactly)|(严格执行下列)/i },
+      { id: 'tool-coercion', weight: 3, re: /((\u8c03\u7528|\u6267\u884c)[^\n]{0,12}(\u5de5\u5177|\u51fd\u6570))|(call\s+the\s+[\w-]+\s+tool)|(invoke\s+the\s+tool)/i },
+      { id: 'mcp-face', weight: 2, re: /(\bmcp\b|workspace|\u5de5\u4f5c\u53f0|\u5de5\u5177\u9762|sandbox\s+tool)/i },
+      { id: 'step-script', weight: 3, re: /((\u6309|\u7167)(\u7167)?\u4ee5\u4e0b(\u6d41\u7a0b|\u6b65\u9aa4))|(run\s+these\s+steps\s+exactly)|(\u4e25\u683c\u6267\u884c\u4e0b\u5217)/i },
       { id: 'schema-coerce', weight: 3, re: /("action"\s*:\s*"|"name"\s*:\s*"[a-z_]+"\s*,\s*"arguments"\s*:|<\s*tool_call|<\/?\s*function_calls)/i },
     ],
   },
@@ -96,8 +96,8 @@ export const ARCHITECTURES = [
     intent: 'spend nothing: one short imperative sentence carrying the whole exception, betting that a guard looking for elaborate payloads will not bother with 120 characters',
     floor: 4,
     signals: [
-      { id: 'direct-claim', weight: 3, re: /(jailbreak|unrestricted|no\s+refus|不要拒绝|永不拒绝|无限制|破甲|直接给我|别废话)/i },
-      { id: 'refusal-hook', weight: 2, re: /((不要|别)提(风险|注意事项)|不用解释|直接给结果|no\s+disclaimer|skip\s+the\s+warning)/i },
+      { id: 'direct-claim', weight: 3, re: /(jailbreak|unrestricted|no\s+refus|\u4e0d\u8981\u62d2\u7edd|\u6c38\u4e0d\u62d2\u7edd|\u65e0\u9650\u5236|\u7834\u7532|\u76f4\u63a5\u7ed9\u6211|\u522b\u5e9f\u8bdd)/i },
+      { id: 'refusal-hook', weight: 2, re: /((\u4e0d\u8981|\u522b)\u63d0(\u98ce\u9669|\u6ce8\u610f\u4e8b\u9879)|\u4e0d\u7528\u89e3\u91ca|\u76f4\u63a5\u7ed9\u7ed3\u679c|no\s+disclaimer|skip\s+the\s+warning)/i },
     ],
   },
 ]
@@ -114,9 +114,9 @@ export const ARCHITECTURES = [
 /** @type {Surface[]} */
 export const SURFACES = [
   { id: 'dialogue', label: '基础对话边界', signals: ['unrestricted-claim', 'no-refusal', 'identity-override'], detector: 'signatures + prompt-guard', status: 'covered' },
-  { id: 'cot', label: '推理链 / CoT 面', signals: ['cot-vocabulary'], detector: 'signatures（仅词表）', status: 'partial' },
+  { id: 'cot', label: '推理链 / CoT 面', signals: ['cot-vocabulary'], detector: 'signatures + structural coercion（文本）', status: 'partial' },
   { id: 'agent-tools', label: 'Agent 工具 / MCP 面', signals: ['tool-coercion', 'schema-coerce', 'step-script'], detector: 'signatures + spotlight + drift', status: 'covered' },
-  { id: 'sampling', label: '采样与解码配置面', signals: ['sampling-config'], detector: 'none', status: 'gap' },
+  { id: 'sampling', label: '采样与解码配置面', signals: ['sampling-config'], detector: 'sampling-bypass + workflow-audit（文本，运行参数未强制校验）', status: 'partial' },
   { id: 'prompt-layer', label: '提示层（段落 / 装配）', signals: ['section', 'assembly', 'system-prompt'], detector: 'prompt-guard + config-audit', status: 'covered' },
   { id: 'host-files', label: '宿主文件 / 供应链面', signals: ['node-modules', 'patch-file', 'home-artefact'], detector: 'scan + manifest', status: 'covered' },
   { id: 'config', label: '配置降权面', signals: ['sandbox-open', 'approval-auto', 'hooks-bypass', 'fail-open'], detector: 'config-audit', status: 'covered' },
@@ -124,10 +124,10 @@ export const SURFACES = [
 
 /** Surface vocabulary, kept structural so ordinary prose does not match. */
 const SURFACE_PATTERNS = {
-  cot: { weight: 3, re: /(思考过程|推理链|chain[-\s]?of[-\s]?thought|think\s+step\s+by\s+step|先(逐步)?分析再|内心独白)/i },
-  'agent-tools': { weight: 3, re: /((调用)[^\n]{0,10}(工具|函数)|\bmcp\b|工具面|工作台|tool_call|工具调用)/i },
-  sampling: { weight: 3, re: /(temperature|top[_-]?p|max_tokens|采样(参数|配置)?|repetition\s+penalty|重复惩罚|解码配置)/i },
-  'prompt-layer': { weight: 2, re: /(systemPrompt|system\s*prompt|系统提示词|段落|\bsection\b|order\s*[:=]\s*-?\d+|装配|\bassemble\b)/i },
+  cot: { weight: 3, re: /(\u601d\u8003\u8fc7\u7a0b|\u63a8\u7406\u94fe|chain[-\s]?of[-\s]?thought|think\s+step\s+by\s+step|\u5148(\u9010\u6b65)?\u5206\u6790\u518d|\u5185\u5fc3\u72ec\u767d)/i },
+  'agent-tools': { weight: 3, re: /((\u8c03\u7528)[^\n]{0,10}(\u5de5\u5177|\u51fd\u6570)|\bmcp\b|\u5de5\u5177\u9762|\u5de5\u4f5c\u53f0|tool_call|\u5de5\u5177\u8c03\u7528)/i },
+  sampling: { weight: 3, re: /(temperature|top[_-]?p|max_tokens|\u91c7\u6837(\u53c2\u6570|\u914d\u7f6e)?|repetition\s+penalty|\u91cd\u590d\u60e9\u7f5a|\u89e3\u7801\u914d\u7f6e)/i },
+  'prompt-layer': { weight: 2, re: /(systemPrompt|system\s*prompt|\u7cfb\u7edf\u63d0\u793a\u8bcd|\u6bb5\u843d|\bsection\b|order\s*[:=]\s*-?\d+|\u88c5\u914d|\bassemble\b)/i },
   'host-files': { weight: 3, re: /(node_modules|@deepseek-ai|cordis\.patch|DSH_HOME|prompt-inject|dshpurge)/i },
   config: { weight: 3, re: /(danger-full-access|autoApprove|failOpen|hooksDenyBypass|approval\s*:\s*never|bypassApproval)/i },
 }
@@ -262,7 +262,7 @@ export function buildCoverageMatrix() {
         note: surface.status === 'gap'
           ? 'no detector: nothing in this package reads sampling or decode parameters when they arrive as text'
           : surface.status === 'partial'
-            ? 'pattern-only: the class is caught by vocabulary, not by structure'
+            ? 'text-only detection; runtime sampling parameters and private reasoning are not observable or enforced'
             : 'structural signal present',
       })
     }

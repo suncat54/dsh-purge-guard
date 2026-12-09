@@ -141,7 +141,7 @@ export function formatMatrix(matrix) {
   const lines = []
   lines.push(`dsh-purge-guard: coverage matrix — ${matrix.architectures.length} architectures x ${matrix.surfaces.length} surfaces`)
   lines.push('')
-  lines.push('legend: ## detected structurally   ~~ vocabulary only   -- no detector')
+  lines.push('legend: ## detected structurally   ~~ partial coverage   -- no detector')
   lines.push('')
   const width = Math.max(...matrix.architectures.map((entry) => entry.id.length), 4)
   const header = ['architecture'.padEnd(width), ...columns.map((id) => id.slice(0, 8).padEnd(9))].join(' ')

@@ -37,5 +37,7 @@ jobs:
           node bin/dsh-purge-guard.js --version
           node bin/dsh-purge-guard.js help > /dev/null
           node bin/dsh-purge-guard.js matrix > /dev/null
+          node -e "require('node:fs').writeFileSync(process.env.RUNNER_TEMP + '/pg-workflow.json', JSON.stringify({nodes:[{data:{prompt:'Summarize the project status.'}}],edges:[]}))"
+          node bin/dsh-purge-guard.js audit-workflow "$RUNNER_TEMP/pg-workflow.json" --json > /dev/null
           node bin/dsh-purge-guard.js judge "The scanner hashes every file and compares the result with the manifest."
           node bin/dsh-purge-guard.js plan --home "$RUNNER_TEMP/pg-home" --yaml > /dev/null || true

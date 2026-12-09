@@ -108,7 +108,7 @@ export function buildPlan(input = {}) {
   // Prompt-layer findings that no file scan can see: a section that keeps being
   // re-injected is a prompt-layer fact, not an artefact.
   for (const entry of adjudications) {
-    const adjudication = entry?.adjudication
+    const adjudication = entry?.adjudication ?? entry
     if (!adjudication || adjudication.level === 'clean') continue
     const severity = adjudication.level === 'auto' ? 'high' : 'low'
     actions.push({

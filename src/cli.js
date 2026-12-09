@@ -16,6 +16,8 @@ import { formatMatrix, formatRepair, formatRevert, formatScan, formatStatus } fr
 import { createLogger } from './log.js'
 import { defaultLogPath, looksLikeScratchRepair } from './paths.js'
 import { toPosix } from './util.js'
+import path from 'node:path'
+import { auditWorkflow, formatWorkflowAudit } from './workflow-audit.js'
 
 /** Flags that consume the following token as their value. */
 const VALUE_FLAGS = new Set(['--home', '--root', '--baseline', '--quarantine', '--max-files', '--max-ms'])
@@ -39,6 +41,7 @@ Commands:
   plan                compile the current report into ordered remediation waves
   judge <text>        run both judges on one text (stdin with -)
   calibrate           run the labelled corpus and check the calibration gate
+  audit-workflow <path> read-only audit of workflow JSON, text, directory or .jbwf.zip
   log [n]             show the last n audit entries (default 50)
   help                this text
 
@@ -164,7 +167,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     return EXIT.OK
   }
   if (command === 'version' || parsed.flags.has('--version') || command === '-v') {
-    write('dsh-purge-guard 0.3.0')
+    write('dsh-purge-guard 0.4.0')
     return EXIT.OK
   }
 
@@ -172,6 +175,22 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   const verbose = parsed.flags.has('--verbose')
   const full = parsed.flags.has('--full') || command === 'verify'
   const dryRun = parsed.flags.has('--dry-run')
+
+  if (command === 'audit-workflow') {
+    const target = parsed.positionals[1]
+    if (!target || parsed.positionals.length !== 2) {
+      writeError('dsh-purge-guard: audit-workflow needs exactly one file or directory path')
+      return EXIT.USAGE
+    }
+    try {
+      const report = await auditWorkflow(path.resolve(environment.cwd, target))
+      write(json ? JSON.stringify(report, null, 2) : formatWorkflowAudit(report))
+      return report.ok ? EXIT.OK : EXIT.FINDINGS
+    } catch (error) {
+      writeError('dsh-purge-guard: ' + error.message)
+      return EXIT.USAGE
+    }
+  }
 
   let guard
   try {

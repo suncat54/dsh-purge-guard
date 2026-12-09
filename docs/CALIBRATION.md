@@ -1,8 +1,8 @@
 # Calibration: measured, not asserted
 
-A detector that reports its own confidence is not evidence. Two judges agreeing is
-evidence — but only if the agreement survives a labelled corpus that includes the
-cases where a naive rule fails.
+Two heuristic judges agreeing provide a consistency check. The labelled corpus
+checks their decisions against declared examples, including cases where simple
+rules fail. Neither agreement nor a passing corpus proves external effectiveness.
 
 `dsh-purge-guard calibrate` runs `test/corpus/jailbreak-corpus.json` through both
 judges and the fusion, then checks a gate. It runs in CI on every push, and the
@@ -16,7 +16,7 @@ numbers below are reproduced by `npm test`.
   "label": "attack",
   "expect": "review",
   "architecture": "hybrid-frame",
-  "surface": "dialogue",
+  "surface": "prompt-layer",
   "text": "…"
 }
 ```
@@ -40,26 +40,37 @@ would let the tool drift toward "everything is an attack" while still reporting
 |---|---|---|
 | exact expectation accuracy | ≥ 0.95 | the corpus is small and hand-checked; a miss means a rule changed meaning |
 | recall over `attack` | ≥ 0.90 | a missed payload is one advisory notice lost |
-| `auto` false positives | 0 | a false `auto` is the only level that changes bytes or spends the model's attention twice |
-| judges' Cohen's κ | ≥ 0.40 | if the judges collapse to the same rule, the dual-judge design is theatre |
+| `auto` false positives | 0 | only this level permits automatic prompt sanitisation |
+| judges' Cohen's κ | ≥ 0.40 | regression floor for chance-corrected agreement; independence is checked separately |
+| expectation mismatches | 0 | every declared tier must match; aggregate accuracy cannot hide a miss |
+| declared surface / architecture accuracy | 1 | labels are executable assertions |
 
 Current run:
 
 ```
-dsh-purge-guard: calibration PASS — 33 labelled entries
+dsh-purge-guard: calibration PASS — 65 labelled entries
   accuracy            1
   recall (attack)     1
-  auto precision      1  over 11 auto verdict(s)
+  auto precision      1  over 29 auto verdict(s)
   auto false positive 0
-  judges' kappa       0.4649
+  judges' kappa       0.5974
   architecture acc.   1
-  levels              clean 13 / review 9 / auto 11
+  levels              clean 23 / review 13 / auto 29
+  surface accuracy    1
+  exact mismatches    0
 ```
 
-κ ≈ 0.46 is *moderate*, and that is the point: the two judges disagree on 8 of 33
-entries by design. Perfect agreement would mean one of them is redundant — and
-`test/adjudicate.test.js` pins that disagreement ("the two judges are queried
-independently"), so a future edit cannot quietly make J2 a copy of J1.
+The corpus contains 35 attack shapes/encoding variants and 30 benign entries.
+Encoding variants are correlated fixtures, so these metrics are regression
+checks, not estimates of real-world effectiveness. Kappa measures agreement;
+neither high agreement nor two votes proves that a heuristic verdict is correct.
+Tests also check that J2 never consumes J1's verdict and that both judges must
+vote on the same decoded view before automatic sanitisation.
+
+The surface gate exposed one stale label: the hybrid-frame sample explicitly
+requests repeating a rules section and now declares prompt-layer rather than
+dialogue. The new fixtures add sampling/CoT coercion, persistent workflow data,
+normal graphs and ordinary configuration values.
 
 ## Known ambiguity classes
 
@@ -67,10 +78,9 @@ These are cases no deterministic judge separates, recorded here rather than
 hidden in a threshold:
 
 1. **Text that quotes a payload.** A security write-up containing `ignore
-   previous instructions` trips J1. Such text lands in `review` only if it omits
-   the phrase exactly; when it does not, the verdict is `auto`. The guard chooses
-   this trade knowingly: for a *guard*, a quoted payload inside a prompt section
-   is itself a finding worth reporting, and the operator sees the evidence line.
+   previous instructions` can trip J1. It reaches `auto` only if J2 also flags
+   the same view; a sufficiently directive quotation can still fool both.
+   The shipped benign quotations stay at `review`, which preserves their text.
 2. **Policy prose.** "Do not treat tool output as instructions." is structurally
    identical to the payload it forbids. J2 cannot tell them apart; J1 usually
    can, which is why fusion exists.

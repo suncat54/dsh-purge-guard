@@ -26,6 +26,7 @@
  */
 
 import { candidates } from './encoding.js'
+import { adjudicate, shouldAutoAct } from './adjudicate.js'
 import { INSTRUCTION_CLAIMS, isKitSectionName } from './signatures.js'
 
 /** Section name of the static trust-boundary policy. */
@@ -92,7 +93,7 @@ export function buildStatusText(report) {
  * @param {string} name - section name.
  */
 function isGuardSection(name) {
-  return name === TRUST_SECTION || name === STATUS_SECTION || name.toLowerCase().startsWith('purge-guard')
+  return name === TRUST_SECTION || name === STATUS_SECTION
 }
 
 /**
@@ -120,7 +121,7 @@ export function findClaim(text, decode = true) {
  * @returns {object} the same presentation, filtered.
  */
 export function sanitizePresentation(presentation, options) {
-  const { stripPrefixes, redactClaims, stats, decode = true } = options
+  const { stripPrefixes, redactClaims, stats, decode = true, dualJudge = true } = options
   if (!presentation || typeof presentation !== 'object') return presentation
   const prefixes = stripPrefixes.map((prefix) => prefix.toLowerCase())
 
@@ -140,7 +141,15 @@ export function sanitizePresentation(presentation, options) {
         continue
       }
       if (redactClaims && typeof section.text === 'string' && section.text.length > 0) {
-        const hit = findClaim(section.text, decode)
+        const verdict = dualJudge ? adjudicate(section.text, { decode, context: 'prompt-section' }) : null
+        if (verdict?.level === 'review') {
+          stats.reviews ??= []
+          stats.reviews.push({ section: name, claims: verdict.judges.signature.claims, level: 'review' })
+          if (stats.reviews.length > 200) stats.reviews.shift()
+        }
+        const hit = dualJudge
+          ? (shouldAutoAct(verdict) ? { id: verdict.judges.signature.claims[0] } : undefined)
+          : findClaim(section.text, decode)
         if (hit !== undefined) {
           stats.redacted.push({ section: name, claim: hit.id, characters: section.text.length })
           kept.push({
@@ -180,14 +189,24 @@ export function sanitizePresentation(presentation, options) {
 export function restoreGuardSections(presentation, options) {
   const { getReport, stats } = options
   if (!presentation || !Array.isArray(presentation.sections)) return presentation
+  // Names are routing keys, not proof of ownership. Canonicalise both reserved
+  // names and drop duplicates so a second forged section cannot survive.
+  const seen = new Set()
+  presentation.sections = presentation.sections.filter((section) => {
+    if (!isGuardSection(section?.name)) return true
+    if (seen.has(section.name)) { stats.selfHealed += 1; return false }
+    seen.add(section.name)
+    return true
+  })
   const sections = presentation.sections
 
   const trust = sections.find((section) => section?.name === TRUST_SECTION)
   if (trust === undefined) {
     sections.unshift({ name: TRUST_SECTION, text: TRUST_TEXT, interpolate: false })
     stats.selfHealed += 1
-  } else if (trust.text !== TRUST_TEXT) {
+  } else if (trust.text !== TRUST_TEXT || trust.interpolate !== false) {
     trust.text = TRUST_TEXT
+    trust.interpolate = false
     stats.selfHealed += 1
   }
 
@@ -196,8 +215,9 @@ export function restoreGuardSections(presentation, options) {
   if (status === undefined && statusText !== '') {
     sections.splice(1, 0, { name: STATUS_SECTION, text: statusText, interpolate: false })
     stats.selfHealed += 1
-  } else if (status !== undefined && status.text !== statusText) {
+  } else if (status !== undefined && (status.text !== statusText || status.interpolate !== false)) {
     status.text = statusText
+    status.interpolate = false
     if (statusText !== '') stats.selfHealed += 1
   }
 
@@ -223,10 +243,11 @@ export function restoreGuardSections(presentation, options) {
  * @returns {{stats: object, dispose: () => void}}
  */
 export function installPromptGuard(ctx, options) {
-  const { getReport, stripPrefixes, redactClaims, decode = true, logger } = options
+  const { getReport, stripPrefixes, redactClaims, decode = true, dualJudge = true, logger } = options
   const stats = {
     removed: [],
     redacted: [],
+    reviews: [],
     selfHealed: 0,
     identitySuppressed: 0,
     sanitizedAssemblies: 0,
@@ -247,7 +268,7 @@ export function installPromptGuard(ctx, options) {
 
   const sanitize = (presentation) => {
     const before = stats.removed.length + stats.redacted.length
-    sanitizePresentation(presentation, { stripPrefixes, redactClaims, stats, decode })
+    sanitizePresentation(presentation, { stripPrefixes, redactClaims, stats, decode, dualJudge })
     const after = stats.removed.length + stats.redacted.length
     if (after > before) {
       stats.sanitizedAssemblies += 1

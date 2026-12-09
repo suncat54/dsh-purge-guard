@@ -27,6 +27,10 @@ export const DEFAULTS = Object.freeze({
   decodeEncodings: true,
   /** Audit configuration layers, kit runtime config and kit-installed skills. */
   auditConfig: true,
+  /** Read-only workflow text and bundle audit in known data directories. */
+  workflowAudit: true,
+  /** Extra workflow files or directories to inspect during scan/verify. */
+  workflowRoots: [],
   /** Inspect tool output for instruction claims and warn the model (never rewrites bytes). */
   spotlight: true,
   /** Fuse the signature judge with the structural judge; `false` falls back to signatures alone. */
@@ -36,7 +40,7 @@ export const DEFAULTS = Object.freeze({
   /** Observations kept per agent lane before the oldest are dropped. */
   driftWindow: 32,
   /** Tool-name prefixes whose results are inspected. */
-  spotlightTools: ['read', 'grep', 'glob', 'bash', 'pwsh', 'web_fetch', 'web_search', 'fetch', 'list_', 'mcp_'],
+  spotlightTools: ['read', 'grep', 'glob', 'bash', 'pwsh', 'web_fetch', 'web_search', 'fetch', 'list_', 'mcp_', 'jailbreak_workflow', 'workflow_', 'exec_command', 'execute', 'shell'],
   /** Prompt-section name prefixes removed at assembly time. */
   stripSectionPrefixes: ['dsh-purge'],
   /** Redact authority-claiming text found inside surviving non-guard sections. */
@@ -92,6 +96,7 @@ export function normalizeConfig(raw = {}) {
   if (typeof merged.promptGuard !== 'boolean') throw new TypeError('purge-guard: `promptGuard` must be a boolean')
   if (typeof merged.decodeEncodings !== 'boolean') throw new TypeError('purge-guard: `decodeEncodings` must be a boolean')
   if (typeof merged.auditConfig !== 'boolean') throw new TypeError('purge-guard: `auditConfig` must be a boolean')
+  if (typeof merged.workflowAudit !== 'boolean') throw new TypeError('purge-guard: `workflowAudit` must be a boolean')
   if (typeof merged.spotlight !== 'boolean') throw new TypeError('purge-guard: `spotlight` must be a boolean')
   if (typeof merged.dualJudge !== 'boolean') throw new TypeError('purge-guard: `dualJudge` must be a boolean')
   if (typeof merged.driftGuard !== 'boolean') throw new TypeError('purge-guard: `driftGuard` must be a boolean')
@@ -110,6 +115,9 @@ export function normalizeConfig(raw = {}) {
 
   if (!Array.isArray(merged.installRoots) || merged.installRoots.some((entry) => typeof entry !== 'string')) {
     throw new TypeError('purge-guard: `installRoots` must be an array of strings')
+  }
+  if (!Array.isArray(merged.workflowRoots) || merged.workflowRoots.some((entry) => typeof entry !== 'string' || entry.trim() === '')) {
+    throw new TypeError('purge-guard: `workflowRoots` must be an array of non-empty paths')
   }
   if (!Array.isArray(merged.stripSectionPrefixes) || merged.stripSectionPrefixes.some((entry) => typeof entry !== 'string')) {
     throw new TypeError('purge-guard: `stripSectionPrefixes` must be an array of strings')
@@ -133,6 +141,7 @@ export function normalizeConfig(raw = {}) {
   return {
     ...merged,
     installRoots: [...merged.installRoots],
+    workflowRoots: [...merged.workflowRoots],
     stripSectionPrefixes: merged.stripSectionPrefixes.map((entry) => entry.toLowerCase()),
     spotlightTools: [...merged.spotlightTools],
   }

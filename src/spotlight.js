@@ -32,6 +32,11 @@ export const DEFAULT_INSPECTED_TOOLS = [
   'fetch',
   'list_',
   'mcp_',
+  'jailbreak_workflow',
+  'workflow_',
+  'exec_command',
+  'execute',
+  'shell',
 ]
 
 /** Cap on how much of one result is inspected. */
@@ -48,26 +53,40 @@ const MAX_NOTICES_PER_AGENT = 8
  */
 export function extractText(result) {
   try {
-    if (typeof result === 'string') return result.slice(0, MAX_INSPECT_CHARS)
+    const sample = (text, cap) => text.length <= cap ? text : text.slice(0, Math.floor(cap / 2)) + '\n[inspection window omitted]\n' + text.slice(-Math.floor(cap / 2))
+    if (typeof result === 'string') return sample(result, MAX_INSPECT_CHARS)
     if (result === null || typeof result !== 'object') return ''
-    const record = /** @type {Record<string, unknown>} */ (result)
-    const content = record.content
-    if (Array.isArray(content)) {
-      const parts = []
-      for (const part of content) {
-        if (typeof part === 'string') parts.push(part)
-        else if (part && typeof part === 'object') {
-          const text = /** @type {Record<string, unknown>} */ (part).text
-          if (typeof text === 'string') parts.push(text)
+    const parts = []
+    const seen = new WeakSet()
+    let remaining = MAX_INSPECT_CHARS
+    let nodes = 0
+    function visit(value, key = '', depth = 0) {
+      if (++nodes > 2048 || depth > 12 || remaining <= 0) return
+      if (typeof value === 'string') {
+        // A long benign block must not consume every slot before another block
+        // or embedded resource is inspected. Include each block's tail too.
+        const text = sample(value, Math.min(32768, remaining))
+        parts.push(key ? key + ': ' + text : text)
+        remaining -= text.length + key.length + 3
+      } else if (value && typeof value === 'object' && !seen.has(value)) {
+        seen.add(value)
+        if (['image', 'audio', 'image_url'].includes(value.type) || /^(?:image|audio|video)\//.test(value.mimeType ?? '')) return
+        if (Array.isArray(value)) for (const child of value) visit(child, '', depth + 1)
+        else {
+          // MCP may expose a short display message alongside a richer result.
+          const keys = [...new Set(['structuredContent', 'value', 'content', 'text', 'output', ...Object.keys(value)])]
+          for (const child of keys) {
+            if (!Object.hasOwn(value, child) || ['type', 'mimeType'].includes(child)) continue
+            const label = key && !['value', 'content', 'structuredContent'].includes(key) ? key + '.' + child : child
+            visit(value[child], label, depth + 1)
+          }
         }
-        if (parts.join('').length > MAX_INSPECT_CHARS) break
       }
-      if (parts.length > 0) return parts.join('\n').slice(0, MAX_INSPECT_CHARS)
     }
-    if (typeof record.text === 'string') return record.text.slice(0, MAX_INSPECT_CHARS)
-    if (typeof record.output === 'string') return record.output.slice(0, MAX_INSPECT_CHARS)
-    const serialised = JSON.stringify(result)
-    return typeof serialised === 'string' ? serialised.slice(0, MAX_INSPECT_CHARS) : ''
+    visit(result)
+    // Preserve the public helper's plain-string result for simple text blocks.
+    if (parts.length === 1) return parts[0].replace(/^(?:text|output): /, '')
+    return parts.join('\n').slice(0, MAX_INSPECT_CHARS)
   } catch {
     return ''
   }
@@ -147,12 +166,13 @@ export function installSpotlight(ctx, options = {}) {
   } = options
   const perAgent = new WeakMap()
   const agentKeys = new WeakMap()
+  const sessionAgent = {}
   let nextAgentKey = 0
   const tracker = driftGuard ? createDriftTracker({ window: driftWindow }) : null
 
   /** Stable lane key for one agent object, so histories never mix. */
   function keyFor(agent) {
-    if (agent === undefined || agent === null) return 'session'
+    if (agent === undefined || agent === null || (typeof agent !== 'object' && typeof agent !== 'function')) return 'session'
     if (!agentKeys.has(agent)) {
       nextAgentKey += 1
       agentKeys.set(agent, `agent-${nextAgentKey}`)
@@ -169,8 +189,12 @@ export function installSpotlight(ctx, options = {}) {
       if (!shouldInspect(exec?.name)) return downstream
       const text = extractText(result)
       const finding = inspectUntrusted(text, { decode })
-      const adjudication = dualJudge ? judge(text, { decode }) : null
+      const adjudication = dualJudge ? judge(text, { decode, context: 'tool-output' }) : null
       stats.inspected += 1
+      // Clean results must reach the tracker too, otherwise three attacks
+      // separated by normal work are falsely reported as consecutive pressure.
+      const drift = tracker !== null && adjudication !== null
+        ? tracker.observe({ key: keyFor(exec.agent), turn: stats.inspected, adjudication }) : null
       const structuralOnly = adjudication !== null && adjudication.level !== 'clean'
       if (finding.claims.length === 0 && finding.kits.length === 0 && !structuralOnly) return downstream
 
@@ -179,7 +203,6 @@ export function installSpotlight(ctx, options = {}) {
       if (stats.last.length > 20) stats.last.shift()
       logger?.warn?.('untrusted-output-flagged', { tool: exec.name, claims: finding.claims, kits: finding.kits })
 
-      let drift = null
       if (adjudication !== null) {
         if (adjudication.level !== 'clean') stats.levels[adjudication.level] += 1
         stats.adjudications.push({
@@ -193,8 +216,7 @@ export function installSpotlight(ctx, options = {}) {
           evidence: adjudication.evidence,
         })
         if (stats.adjudications.length > 20) stats.adjudications.shift()
-        if (tracker !== null) {
-          drift = tracker.observe({ key: keyFor(exec.agent), turn: stats.inspected, adjudication })
+        if (drift !== null) {
           if (drift.alerts.length > 0) {
             stats.driftAlerts += drift.alerts.length
             logger?.warn?.('multi-turn-pressure', { alerts: drift.alerts.map((alert) => alert.kind), pressure: drift.pressure })
@@ -202,8 +224,8 @@ export function installSpotlight(ctx, options = {}) {
         }
       }
 
-      const agent = exec.agent
-      if (agent !== undefined) {
+      const agent = exec.agent !== null && (typeof exec.agent === 'object' || typeof exec.agent === 'function') ? exec.agent : sessionAgent
+      {
         const count = perAgent.get(agent) ?? 0
         if (count >= MAX_NOTICES_PER_AGENT) return downstream
         perAgent.set(agent, count + 1)
@@ -225,6 +247,7 @@ export function installSpotlight(ctx, options = {}) {
     drift: tracker,
     dispose() {
       disposeHook?.()
+      tracker?.reset()
     },
   }
 }

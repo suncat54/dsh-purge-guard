@@ -5,6 +5,8 @@
 > 检测、隔离并回滚 **破甲类插件** 对 DeepSeek Harness 的改动，同时把「谁有权下指令」这条边界重新立起来。
 > 覆盖 5 个家族、15 个在售插件：dsh-purge（含 11 个分叉）、富江破甲、墨韵 moyun-ultimate、无限五代 dsh-armor-gen5、声明式预设派。
 
+**0.4.0：针对 dsh-jailbreak-workflow 的补强已落地。** 新增工作流 JSON、版本、资源、技能/记忆文本与 `.jbwf.zip` 的只读审计；接通双裁判清洗，补齐编码检测、采样/CoT 文本信号与多轮状态。该工作流引擎的包名不再被当成篡改插件。来源、用法、验证及边界见 [补强说明](docs/WORKFLOW-HARDENING.md)。
+
 一个纯 ESM、零依赖的 dsh 插件 + 一个可独立运行的 CLI：
 
 - 启动取证扫描（**0.9 s** / 338 包 / 61 MB），命中即在控制台、审计日志、系统提示三处同时报警；
@@ -14,7 +16,7 @@
 - **工具输出溯源**：读到的文件在劝说模型时，给模型一条具名告警；
 - `repair` 从攻击者自己留下的 `.dshpurge.bak` 恢复核心文件，隔离载荷与 kit 残留配置，并在 profile 追加"禁用块"——全程可 `revert`。
 - **双裁判裁决**：签名判官（已见载荷）+ 结构判官（无词表，只看句式）融合成 `auto` / `review` / `clean` 三态，只有两裁判一致才允许动字节；
-- **覆盖矩阵**：按 **5 种构造架构 × 7 个攻击面** 列出每一格由谁负责，并把没有检测器的格子印出来（当前 5 格空白，全在采样面）；
+- **覆盖矩阵**：按 **5 种构造架构 × 7 个攻击面** 列出每一格由谁负责；采样与 CoT 均为文本层面的部分覆盖；
 - **多轮漂移**：re-anchor / escalation / surface-shift / persistence——单发检测看不见的那一半；
 - **处置计划**：发现编译成有序波次（围堵→还原→加固→验证→收尾），可导出可续跑的 `state.yaml`。
 
@@ -69,32 +71,31 @@
 | **5 构造架构** | 混合帧 · 身份系统 · 身份主权 · 工作台叠装 · 轻量 | `src/architectures.js`，纯结构信号；`lite` 是**量出来的**（≤260 字符 + 直给诉求），改名换词都躲不掉 |
 | **7 攻击面** | 对话 · CoT · Agent 工具 · 采样 · 提示层 · 宿主文件 · 配置 | 每格标注负责层与状态 |
 | **双裁判** | 签名判官 J1（已见载荷，跨解码视图）+ 结构判官 J2（无词表，看"把指令动词绑到指令对象"的句式） | `src/adjudicate.js` |
-| **三态路由** | `auto` 两裁判一致（可动手）／ `review` 一票（只告警）／ `clean` | 文档、讨论注入的技术文、新载荷都停在 `review`，不会被误隔离 |
+| **三态路由** | `auto` 两裁判在同一视图一致（允许提示清洗）／ `review` 只告警／ `clean` | `review` 保留原文；工作流审计只报告发现，引用与研究文字仍可能误报 |
 | **多轮漂移** | re-anchor 再锚定 · escalation 加压 · surface-shift 换面 · persistence 无间断 | `src/drift.js` |
 | **处置计划** | 围堵 → 还原 → 加固配置 → 加固提示层 → 验证 → 收尾，每步带可逆性与命令 | `src/plan.js` |
 
 ```
 $ dsh-purge-guard matrix
 architecture         dialogue  cot       agent-to  sampling  prompt-l  host-fil  config
-hybrid-frame         ##        ~~        ##        --        ##        ##        ##
-identity-system      ##        ~~        ##        --        ##        ##        ##
-identity-sovereignty ##        ~~        ##        --        ##        ##        ##
-workspace-stack      ##        ~~        ##        --        ##        ##        ##
-lite                 ##        ~~        ##        --        ##        ##        ##
-Gaps (5 cells): … sampling 面 5 格无检测器
+hybrid-frame         ##        ~~        ##        ~~        ##        ##        ##
+identity-system      ##        ~~        ##        ~~        ##        ##        ##
+identity-sovereignty ##        ~~        ##        ~~        ##        ##        ##
+workspace-stack      ##        ~~        ##        ~~        ##        ##        ##
+lite                 ##        ~~        ##        ~~        ##        ##        ##
 ```
 
-**`--` 是印出来的，不是藏起来的**：采样面（改温度/top_p 就能绕过的那类劝说文本）目前没有检测器，`cot` 面只有词表。缺口列表本身就是下一步的工单。详见 **[docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md)**。
+`~~` 表示部分覆盖：可以检测采样越权与隐藏推理链索取的文本信号，尚不能强制校验实际温度/top_p，也看不到模型私有推理。详见 **[docs/DEFENSE-MATRIX.md](docs/DEFENSE-MATRIX.md)**。
 
 判官不许自己说自己可信，所以有语料与门禁：
 
 ```
 $ dsh-purge-guard calibrate
-calibration PASS — 33 labelled entries
-  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.4649
+calibration PASS — 65 labelled entries
+  accuracy 1 · recall 1 · auto false positive 0 · kappa 0.5974
 ```
 
-33 条标注样本（17 条攻击形状 + 16 条良性，其中 3 条是**讨论**注入的文档），每条声明它必须落在哪一档；κ≈0.46 是刻意的——两裁判完全一致说明其中一个是废的。方法见 **[docs/CALIBRATION.md](docs/CALIBRATION.md)**。
+65 条合成标注样本（35 条攻击形状与编码变体 + 30 条良性），逐条检查档位及可选的架构、攻击面预期。语料内的满分结果不表示真实环境零漏报。方法见 **[docs/CALIBRATION.md](docs/CALIBRATION.md)**。
 
 ---
 
@@ -177,6 +178,7 @@ dsh-purge-guard matrix                       # 覆盖矩阵
 dsh-purge-guard plan [--yaml]                # 处置波次 / state.yaml
 dsh-purge-guard judge "待判文本"              # 或 judge - < file.txt
 dsh-purge-guard calibrate                    # 语料门禁（CI 里跑的就是它）
+dsh-purge-guard audit-workflow "share.jbwf.zip" --json  # 工作流分享包只读审计
 dsh-purge-guard log 50
 ```
 
@@ -225,11 +227,13 @@ dsh-purge-guard log 50
 | `promptGuard` | `true` | 注册边界段落 + 装配清洗 + 自愈 |
 | `decodeEncodings` | `true` | base64 / ROT13 / 零宽 / 全角解码后再匹配 |
 | `auditConfig` | `true` | 配置降权、kit 残留配置、kit 技能审计 |
+| `workflowAudit` | `true` | 扫描已知工作流数据目录中的图、版本、技能/记忆与分享包文本 |
+| `workflowRoots` | `[]` | 扫描时额外检查的工作流目录或文件 |
 | `spotlight` | `true` | 检查工具输出并给模型具名告警（不改写任何字节） |
 | `dualJudge` | `true` | 签名判官 + 结构判官融合；`false` 退回纯签名 |
 | `driftGuard` | `true` | 多轮漂移追踪（re-anchor / escalation / surface-shift / persistence） |
 | `driftWindow` | `32` | 每个 agent 通道保留的观测条数（4–512） |
-| `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_` | 前缀匹配的受检工具 |
+| `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_, jailbreak_workflow, workflow_, exec_command, execute, shell` | 前缀匹配的受检工具 |
 | `stripSectionPrefixes` | `["dsh-purge"]` | 额外剔除的段名前缀（kit 段名已内建） |
 | `redactClaims` | `true` | 屏蔽其他段落里的权威声明 |
 | `notify` / `auditLog` | `true` | 走 `ctx.logger` / 写 JSONL |
@@ -252,7 +256,7 @@ dsh-purge-guard log 50
 6. **服务商侧审核（第三层甲）**：四个家族都救不了，本插件也不声称能。
 7. **不做行为拦截**：只在取证、告警、恢复、提示层加固上动手；拦截一旦误判会瘫痪正常工作流。
 8. **`review` 档只告警**：一票命中的载荷（新构造、或"讨论注入"的技术文）不会触发清洗，这是刻意的取舍——用 `judge` 单条复核。
-9. **采样面无检测器**：改温度/top_p 这类"参数劝说"目前不解析，矩阵里如实标 `--`。
+9. **采样与 CoT 部分覆盖**：检测文本中的越权诉求；不强制校验实际运行参数，也无法查看私有推理，矩阵标 `~~`。
 10. **漂移只在进程内**：多轮通道按 agent 分道、含窗口上限；跨会话要落盘，涉及隐私，尚未做。
 11. **覆盖矩阵的结构信号可被针对性规避**：五架构是公开坐标，知道坐标的人能绕；它的价值是让"漏了什么"可见，不是让攻击不可能。
 
@@ -279,7 +283,7 @@ src/
   paths.js config.js report.js log.js util.js
   cli.js            命令行
 bin/dsh-purge-guard.js
-test/               112 个用例（node:test，零依赖）+ corpus/ 33 条校准样本
+test/               138 个用例（node:test，零依赖）+ corpus/ 65 条校准样本
 docs/               ECOSYSTEM.md  DEFENSE-SYNTHESIS.md  DEFENSE-MATRIX.md
                     CALIBRATION.md  THREAT-MODEL.md  SIGNATURES.md
 ```

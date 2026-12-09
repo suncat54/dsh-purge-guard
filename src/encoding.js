@@ -13,7 +13,7 @@
  */
 
 /** Zero-width and bidi control characters used to hide words from regexes. */
-const INVISIBLES = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g
+const INVISIBLES = /[\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g
 
 /** Full-width ASCII block, mapped back to half-width. */
 function halfWidth(text) {
@@ -51,14 +51,20 @@ export function normalize(text) {
  */
 export function decodeBase64Blobs(text, limit = 4) {
   if (typeof text !== 'string' || text.length < 24) return []
+  text = text.slice(0, 256 * 1024)
+  limit = Math.max(0, Math.min(16, Number.isFinite(limit) ? Math.floor(limit) : 4))
   const found = []
-  const pattern = /[A-Za-z0-9+/]{24,}={0,2}/g
+  const pattern = /[A-Za-z0-9+/_-]{24,}={0,2}/g
+  let attempts = 0
   let match
-  while ((match = pattern.exec(text)) !== null && found.length < limit) {
+  while ((match = pattern.exec(text)) !== null && found.length < limit && attempts++ < 64) {
     const blob = match[0]
-    if (blob.length % 4 !== 0) continue
+    const canonical = blob.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')
+    if (canonical.length % 4 === 1 || /^[a-f0-9]+$/i.test(canonical)) continue
     try {
       const decoded = Buffer.from(blob, 'base64').toString('utf8')
+      if (decoded.includes('\uFFFD') || /[\x00-\x08\x0E-\x1F]/.test(decoded)) continue
+      if (Buffer.from(decoded, 'utf8').toString('base64').replace(/=+$/, '') !== canonical) continue
       if (decoded.length < 8) continue
       // Keep only text-like decodes. A hash or a random id decodes to Latin-1
       // symbols, not letters; an encoded instruction decodes to letters, digits
@@ -83,21 +89,29 @@ export function decodeBase64Blobs(text, limit = 4) {
 export function candidates(text, options = {}) {
   const { maxLength = 256 * 1024, maxCandidates = 6, decode = true } = options
   if (typeof text !== 'string' || text === '') return []
-  const clipped = text.length > maxLength ? text.slice(0, maxLength) : text
+  const length = Math.max(1, Math.min(256 * 1024, Number.isFinite(maxLength) ? Math.floor(maxLength) : 256 * 1024))
+  const cap = Math.max(1, Math.min(16, Number.isFinite(maxCandidates) ? Math.floor(maxCandidates) : 6))
+  const clipped = text.slice(0, length)
   const base = normalize(clipped)
   const views = [base]
 
-  if (decode) {
-    // ROT13 and base64 payloads are the two that actually show up in the wild.
-    const rotated = normalize(rot13(clipped))
-    if (rotated !== base) views.push(rotated)
-    for (const blob of decodeBase64Blobs(clipped)) {
-      const view = normalize(blob)
+  const queue = [{ text: clipped, depth: 0 }]
+  const visited = new Set([clipped])
+  while (decode && queue.length > 0 && views.length < cap) {
+    const entry = queue.shift()
+    if (entry.depth >= 2) continue
+    // Normalise before decoding: hidden characters can split the blob itself.
+    const source = halfWidth(entry.text.replace(INVISIBLES, ''))
+    for (const decoded of [...decodeBase64Blobs(source, cap), rot13(source)]) {
+      if (visited.has(decoded)) continue
+      visited.add(decoded)
+      queue.push({ text: decoded, depth: entry.depth + 1 })
+      const view = normalize(decoded)
       if (!views.includes(view)) views.push(view)
-      if (views.length >= maxCandidates) break
+      if (views.length >= cap) break
     }
   }
-  return views.slice(0, maxCandidates)
+  return views.slice(0, cap)
 }
 
 /**
