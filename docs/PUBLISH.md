@@ -125,10 +125,16 @@ need to preserve.
 | | |
 |---|---|
 | repository | `suncat54/dsh-purge-guard` (public, default branch `main`) |
-| files | 49 |
-| tag | `v0.2.0` → `7bd6c3bf` |
+| files | 68 |
+| tag | `v0.4.0` → `5a7bb667` (older `v0.2.0` tag still present) |
 | topics | deepseek-harness, dsh, dsh-plugin, integrity, jailbreak, prompt-injection, security |
-| history kept | the three 0.1.0 commits from 2026-12-04 remain reachable |
+| history kept | every earlier commit stays reachable; each API publish appends one commit on top of the remote head |
+
+The route was reused on 2026-12-09 for 0.4.0. Because the API appends to the
+remote head, the three 0.3.x commits that were published from another machine
+remain in the history below the 0.4.0 commit, even though this checkout never saw
+them. That is the intended behaviour of this route: the remote keeps one linear
+history, and a local checkout that could not fetch simply carries its own line.
 
 ## After the first push
 
