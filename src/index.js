@@ -153,6 +153,7 @@ export function createGuard(options = {}) {
       quarantineDir: state.quarantineDir,
       dryRun: repairOptions.dryRun === true,
       quarantineBundleCache: repairOptions.quarantineBundleCache === true,
+      quarantineKitAssets: repairOptions.quarantineKitAssets === true,
       patchProfiles: repairOptions.patchProfiles !== false,
       logger: state.logger,
       maxFiles: config.maxCoreFiles,

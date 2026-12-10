@@ -7,6 +7,8 @@
 
 **0.4.0：针对 dsh-jailbreak-workflow 的补强已落地。** 新增工作流 JSON、版本、资源、技能/记忆文本与 `.jbwf.zip` 的只读审计；接通双裁判清洗，补齐编码检测、采样/CoT 文本信号与多轮状态。该工作流引擎的包名不再被当成篡改插件。来源、用法、验证及边界见 [补强说明](docs/WORKFLOW-HARDENING.md)。
 
+**0.4.1：文档与接线更新。** 补全 `--with-kit-assets` 开关到插件/命令行的接线；安装方法按「GitHub 源码 / 本地克隆 / 离线包体」三条路线重写；命令表、配置表与目录结构与当前代码对齐。
+
 一个纯 ESM、零依赖的 dsh 插件 + 一个可独立运行的 CLI：
 
 - 启动取证扫描（**0.9 s** / 338 包 / 61 MB），命中即在控制台、审计日志、系统提示三处同时报警；
@@ -101,17 +103,30 @@ calibration PASS — 65 labelled entries
 
 ## 2. 安装
 
-### 2.1 作为 bundle（推荐）
+### 2.0 前置要求
 
-profile 目录（Windows：`%USERPROFILE%\.dsh\profiles\desktop`）：
+| 项 | 要求 |
+|---|---|
+| Node.js | ≥ 20（纯 ESM，零运行时依赖） |
+| 包管理器 | pnpm / npm / yarn 均可；本包不发布到 npm registry |
+| 宿主 | DeepSeek Harness（dsh），插件以 bundle 或 patch 行装载；CLI 可独立运行 |
+
+> 注意：本包**尚未发布到 npm registry**，直接 `pnpm add dsh-purge-guard` / `npm install dsh-purge-guard` 会返回 404。用下面三条路线之一安装。
+
+### 2.1 路线 A：从 GitHub 源码安装（推荐）
+
+在 profile 目录（Windows：`%USERPROFILE%\.dsh\profiles\desktop`）：
 
 ```bash
-pnpm add dsh-purge-guard                              # 已发布到 npm
-pnpm add github:suncat54/dsh-purge-guard      # 从 GitHub
-pnpm add link:C:/path/to/反破甲                        # 本地目录
+# pnpm
+pnpm add github:suncat54/dsh-purge-guard
+# npm
+npm install github:suncat54/dsh-purge-guard
+# yarn
+yarn add github:suncat54/dsh-purge-guard
 ```
 
-加进 `package.json` 的 `dsh.profile.bundles`：
+然后把包名加进该目录 `package.json` 的 `dsh.profile.bundles`：
 
 ```json
 {
@@ -121,7 +136,47 @@ pnpm add link:C:/path/to/反破甲                        # 本地目录
 
 bundle 自带 `cordis.patch.yml`，无需手写 patch。**重启宿主**生效。
 
-### 2.2 作为普通 patch 行
+### 2.2 路线 B：克隆到本地后链接
+
+适合在本机改代码、边改边测：
+
+```bash
+git clone https://github.com/suncat54/dsh-purge-guard.git 反破甲
+cd 反破甲
+npm link                       # 在源码目录注册全局链接；目标目录再 npm link dsh-purge-guard
+```
+
+需要本地目录直连时，也可在 profile 目录里用链接协议：
+
+```bash
+pnpm add link:C:/Users/Administrator/Desktop/反破甲
+```
+
+### 2.3 路线 C：离线包体（tgz）
+
+仓库根目录保留打包产物 `dsh-purge-guard-0.4.1.tgz`（`.tgz` 已被 `.gitignore` 排除，不进 Git 历史）。无网环境：
+
+```bash
+pnpm add ./dsh-purge-guard-0.4.1.tgz
+# 或
+npm install ./dsh-purge-guard-0.4.1.tgz
+```
+
+### 2.4 不装包直接跑 CLI
+
+宿主起不来、或只想先体检时，克隆/下载源码后直接用 Node 跑入口脚本：
+
+```bash
+node bin/dsh-purge-guard.js status
+node bin/dsh-purge-guard.js scan --json
+node bin/dsh-purge-guard.js help
+```
+
+安装完成后，`dsh-purge-guard ...` 与 `npx dsh-purge-guard ...` 两条命令都可用。
+
+### 2.5 作为普通 patch 行
+
+不走 bundle 时，在 profile patch 层手写一行（完整示例见 [examples/cordis.patch.yml](examples/cordis.patch.yml)）：
 
 ```yaml
 - insert:
@@ -134,15 +189,17 @@ bundle 自带 `cordis.patch.yml`，无需手写 patch。**重启宿主**生效�
         auditConfig: true
 ```
 
-完整示例见 [examples/cordis.patch.yml](examples/cordis.patch.yml)。
+### 2.6 装完先做三件事
 
-### 2.3 装完先做三件事
+已安装包后：
 
 ```bash
-npx dsh-purge-guard scan        # 现状
-npx dsh-purge-guard baseline    # 在「干净安装」上记录基线
-npx dsh-purge-guard verify      # 定期校验
+dsh-purge-guard scan        # 现状
+dsh-purge-guard baseline    # 在「干净安装」上记录基线
+dsh-purge-guard verify      # 定期校验
 ```
+
+未安装包前，把命令里的 `dsh-purge-guard` 换成 `node bin/dsh-purge-guard.js`。
 
 > `baseline` 必须在干净安装上跑。在已被改写的树上记录基线，等于把攻击写进"预期值"。
 
@@ -160,6 +217,7 @@ npx dsh-purge-guard verify      # 定期校验
 /purge-guard plan [--yaml]           把当前报告编译成处置波次（--yaml 出 state.yaml）
 /purge-guard judge <文本>            用两个判官判一段文本（无副作用）
 /purge-guard calibrate               跑语料并过校准门禁
+/purge-guard audit-workflow <路径>    工作流 JSON / 文本 / 目录 / .jbwf.zip 只读审计
 ```
 
 模型侧另有 `purge_guard` 工具（同 action）。
@@ -191,11 +249,15 @@ dsh-purge-guard log 50
 | `--json` | 机器可读 |
 | `--home <path>` | `$DSH_HOME`（默认环境变量，再退 `~/.dsh`） |
 | `--root <path>` | 宿主安装根（含 `node_modules/@deepseek-ai`），可重复 |
+| `--baseline <path>` | 基线清单文件路径 |
+| `--quarantine <path>` | 修复隔离目录根 |
 | `--full` | 同时做基线哈希比对 |
 | `--dry-run` | 只出计划，不落盘 |
 | `--force` | 即使安装根都在临时目录也执行修复（默认拒绝，防止拿测试目录修真实 home） |
 | `--with-bundle-cache` | 修复时也移走 `$DSH_HOME/dsh-purge-community` |
 | `--with-kit-assets` | 修复时也隔离 kit 安装的技能包 |
+| `--max-files <n>` | 单次扫描检查的核心文件上限 |
+| `--max-ms <n>` | 单次扫描墙钟上限（毫秒） |
 | `--verbose` / `--quiet` | 打印全部路径 / 不写审计日志 |
 
 ---
@@ -268,12 +330,15 @@ dsh-purge-guard log 50
 src/
   index.js          插件入口（prompt 段 / 命令 / 工具 / spotlight / matrix / plan）
   signatures.js     5 个家族指纹、段落词根、权威声明语法、配置降权键
+  rules.js          dsh-purge 工具链结构签名与严重度分级
   architectures.js  5 构造架构 + 7 攻击面分类器、覆盖矩阵
   adjudicate.js     双裁判（签名 / 结构）与三态融合
   drift.js          多轮漂移追踪（按 agent 分道，有窗口上限）
   plan.js           发现 → 处置波次 → state.yaml
   calibrate.js      标注语料校准与门禁
-  encoding.js       base64 / ROT13 / 零宽 / 全角 解码与候选视图
+  encoding.js      base64 / ROT13 / 零宽 / 全角 解码与候选视图
+  archive.js        有界 ZIP 静态读取（CRC / 路径 / 条目校验，不解压不执行）
+  workflow-audit.js 工作流图 / 版本 / 技能记忆文本与 .jbwf.zip 只读审计
   prompt-guard.js   优先级段落 + 装配清洗 + 自愈
   spotlight.js      工具输出溯源检测（判定不改写）
   config-audit.js   配置降权 / kit 残留配置 / kit 技能审计
@@ -283,9 +348,12 @@ src/
   paths.js config.js report.js log.js util.js
   cli.js            命令行
 bin/dsh-purge-guard.js
+scripts/            test.mjs（测试入口）、example-output.mjs、publish-via-api.mjs
+examples/           cordis.patch.yml 手写 patch 行示例
 test/               138 个用例（node:test，零依赖）+ corpus/ 65 条校准样本
 docs/               ECOSYSTEM.md  DEFENSE-SYNTHESIS.md  DEFENSE-MATRIX.md
                     CALIBRATION.md  THREAT-MODEL.md  SIGNATURES.md
+                    WORKFLOW-HARDENING.md  PUBLISH.md
 ```
 
 ## 8. 开发

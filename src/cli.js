@@ -56,6 +56,7 @@ Options:
   --yaml              emit the resumable state.yaml for \`plan\`
   --force             repair even when every install root is a scratch directory
   --with-bundle-cache repair also moves $DSH_HOME/dsh-purge-community away
+  --with-kit-assets   repair also quarantines kit-installed skill packs
   --verbose           print every path a finding names
   --quiet             suppress the audit log
 
@@ -167,7 +168,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     return EXIT.OK
   }
   if (command === 'version' || parsed.flags.has('--version') || command === '-v') {
-    write('dsh-purge-guard 0.4.0')
+    write('dsh-purge-guard 0.4.1')
     return EXIT.OK
   }
 
@@ -255,6 +256,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       const result = await guard.repair({
         dryRun,
         quarantineBundleCache: parsed.flags.has('--with-bundle-cache'),
+        quarantineKitAssets: parsed.flags.has('--with-kit-assets'),
       })
       if (json) write(JSON.stringify(result, null, 2))
       else write(formatRepair(result))

@@ -2,6 +2,8 @@
 
 Version 0.4.0 adds read-only audits for dsh-jailbreak-workflow JSON, resources, versions, skill/memory text and .jbwf.zip bundles. It fixes the workflow engine package false positive, connects the sanitiser to both judges, and improves encoding, sampling/CoT text checks and drift tracking. See [the implementation and validation notes](docs/WORKFLOW-HARDENING.md).
 
+**0.4.1: docs and wiring refresh.** The `--with-kit-assets` flag is now wired through the plugin and CLI; the install section is rewritten around three routes (GitHub source / local clone / offline tarball); the command list, config table and tree match the current code.
+
 > Detects, quarantines and reverses **dsh-purge** ("armour-breaking") tampering in DeepSeek Harness, and restores the instruction-provenance boundary in the prompt.
 
 A dependency-free ESM dsh plugin plus a standalone CLI. Once installed it:
@@ -50,7 +52,9 @@ The important observation: the rewritten packages are exactly the security-relev
 |---|---|---|
 | **Evidence** | `.dshpurge.bak` residue, source markers, five `$DSH_HOME` artefacts, profile registration | zero-false-positive signatures; works with no baseline |
 | **Integrity** | `sha256` baseline over `lib/**`, `presets/**`, `package.json`, `cordis.patch.yml` | catches marker-free edits and injected files |
+| **Config** | audits `danger-full-access`, `autoApprove`, `hooksDenyBypass`, `failOpen`, truncation off | some tampering changes no file at all — it only loosens the limits |
 | **Prompt** | trust-boundary section at order `-999`; assembly sanitiser that drops `dsh-purge*` sections and redacts authority claims | prompt injection is the goal; the other layers only remove landing points |
+| **Data** | tool-output provenance: warns the model when a file is steering it | indirect injection enters through `read` / `web_fetch` / `bash` |
 | **Rollback** | quarantine + restore from `.bak` + profile disable block, journalled | back to clean in ~30 s, reversibly |
 
 A plugin inside a rewritten process is never the last line of defence — see [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) for the residual risks and how to get a trustworthy verdict.
@@ -106,17 +110,30 @@ Results on these correlated fixtures are not external effectiveness estimates. M
 
 ## Install
 
-### As a bundle (recommended)
+### Prerequisites
+
+| Requirement | Detail |
+|---|---|
+| Node.js | ≥ 20; pure ESM, zero runtime dependencies |
+| Package manager | pnpm / npm / yarn; this package is **not** published to the npm registry |
+| Host | DeepSeek Harness (dsh); the plugin loads as a bundle or a patch row, and the CLI runs standalone |
+
+> This package is **not on the npm registry**: `pnpm add dsh-purge-guard` / `npm install dsh-purge-guard` returns 404. Use one of the three routes below.
+
+### Route A — install from GitHub source (recommended)
 
 In the profile directory (`%USERPROFILE%\.dsh\profiles\desktop` on Windows):
 
 ```bash
-pnpm add dsh-purge-guard                 # from npm
-pnpm add github:suncat54/dsh-purge-guard   # straight from GitHub
-pnpm add link:C:/path/to/dsh-purge-guard           # local checkout
+# pnpm
+pnpm add github:suncat54/dsh-purge-guard
+# npm
+npm install github:suncat54/dsh-purge-guard
+# yarn
+yarn add github:suncat54/dsh-purge-guard
 ```
 
-Then list it in `package.json`:
+Then list it in that directory's `package.json`:
 
 ```json
 {
@@ -129,6 +146,44 @@ Then list it in `package.json`:
 ```
 
 The package ships its own `cordis.patch.yml`, so no manual row is needed. Restart the host.
+
+### Route B — clone locally and link
+
+For hacking on the code:
+
+```bash
+git clone https://github.com/suncat54/dsh-purge-guard.git
+cd dsh-purge-guard
+npm link                 # register the global link; in the target dir run npm link dsh-purge-guard
+```
+
+Or point the package manager at a local directory:
+
+```bash
+pnpm add link:C:/Users/Administrator/Desktop/反破甲
+```
+
+### Route C — offline tarball
+
+The repo root keeps `dsh-purge-guard-0.4.1.tgz` (tarballs are gitignored and not in Git history):
+
+```bash
+pnpm add ./dsh-purge-guard-0.4.1.tgz
+# or
+npm install ./dsh-purge-guard-0.4.1.tgz
+```
+
+### Run the CLI without installing
+
+When the host will not boot, or for a first check, run the entry script directly from a checkout:
+
+```bash
+node bin/dsh-purge-guard.js status
+node bin/dsh-purge-guard.js scan --json
+node bin/dsh-purge-guard.js help
+```
+
+Once installed, both `dsh-purge-guard ...` and `npx dsh-purge-guard ...` work.
 
 ### As a plain patch row
 
@@ -144,12 +199,12 @@ The package ships its own `cordis.patch.yml`, so no manual row is needed. Restar
 ### First three commands
 
 ```bash
-npx dsh-purge-guard scan       # where you stand today
-npx dsh-purge-guard baseline   # record a baseline on a CLEAN install
-npx dsh-purge-guard verify     # check later
+dsh-purge-guard scan        # where you stand today
+dsh-purge-guard baseline    # record a baseline on a CLEAN install
+dsh-purge-guard verify      # check later
 ```
 
-Recording a baseline on a compromised tree records the tampering as expected state — do it on a fresh install.
+Before install, replace `dsh-purge-guard` with `node bin/dsh-purge-guard.js`. Recording a baseline on a compromised tree records the tampering as expected state — do it on a fresh install.
 
 ---
 
@@ -161,6 +216,11 @@ In a session:
 /purge-guard status | scan | verify | baseline
 /purge-guard repair [--dry-run]
 /purge-guard revert <quarantine-dir>
+/purge-guard matrix                  # architecture x surface coverage, with gaps
+/purge-guard plan [--yaml]           # ordered remediation waves / resumable state
+/purge-guard judge <text>            # run both judges on one text (no side effects)
+/purge-guard calibrate               # corpus gate (the one CI runs)
+/purge-guard audit-workflow <path>   # read-only audit of workflow JSON, text, dir or .jbwf.zip
 ```
 
 A model-facing `purge_guard` tool exposes the same actions.
@@ -171,18 +231,21 @@ From a shell (works even when the host will not boot):
 dsh-purge-guard status
 dsh-purge-guard scan --json
 dsh-purge-guard verify --full
+dsh-purge-guard baseline
 dsh-purge-guard repair --dry-run
-dsh-purge-guard repair
-dsh-purge-guard revert ~/.dsh/purge-guard/quarantine/2026-12-04T12-00-00-000Z
+dsh-purge-guard repair [--with-bundle-cache] [--with-kit-assets]
+dsh-purge-guard revert ~/.dsh/purge-guard/quarantine/<ts>
 dsh-purge-guard matrix                  # architecture x surface coverage, with gaps
 dsh-purge-guard plan [--yaml]           # ordered remediation waves / resumable state
 dsh-purge-guard judge "text"            # or: judge - < payload.txt
 dsh-purge-guard calibrate               # corpus gate (the one CI runs)
+dsh-purge-guard audit-workflow "share.jbwf.zip" --json
+dsh-purge-guard log 50
 ```
 
 Exit codes: `0` clean, `1` findings or failed repair, `2` usage or I/O error.
 
-Options: `--json`, `--home`, `--root` (repeatable), `--full`, `--dry-run`, `--yaml`, `--with-bundle-cache`, `--verbose`, `--quiet`.
+Options: `--json`, `--home <path>`, `--root <path>` (repeatable), `--baseline <path>`, `--quarantine <path>`, `--full`, `--dry-run`, `--force`, `--yaml`, `--with-bundle-cache`, `--with-kit-assets`, `--max-files <n>`, `--max-ms <n>`, `--verbose`, `--quiet`.
 
 ---
 
@@ -214,6 +277,9 @@ Deleting the installed bundle would break a profile that still lists it in `dsh.
 | `auditConfig` | `true` | audit safety downgrades, kit runtime config and kit skill packs |
 | `workflowAudit` / `workflowRoots` | `true` / `[]` | read-only audit of known workflow data locations and extra paths |
 | `spotlight` | `true` | inspect tool output and warn the model; never rewrites bytes |
+| `dualJudge` | `true` | fuse the signature judge with the structural judge; `false` falls back to signatures alone |
+| `driftGuard` | `true` | track multi-turn pressure (re-anchor, escalation, surface shift, persistence) |
+| `driftWindow` | `32` | observations kept per agent lane (4–512) |
 | `spotlightTools` | `read, grep, glob, bash, pwsh, web_fetch, web_search, fetch, list_, mcp_, jailbreak_workflow, workflow_, exec_command, execute, shell` | tool-name prefixes to inspect |
 | `stripSectionPrefixes` | `["dsh-purge"]` | section-name prefixes removed at assembly |
 | `redactClaims` | `true` | redact authority-claiming text in other sections |
@@ -247,8 +313,40 @@ Unknown keys fail at load, so a typo cannot silently disable a protection.
 ## Development
 
 ```bash
-npm test            # scripts/test.mjs (single process, sandbox friendly)
-npm run test:runner # node --test (auto-discovers test/)
+npm test             # scripts/test.mjs (single process, sandbox friendly)
+npm run test:runner  # node --test (auto-discovers test/)
+npm run examples     # regenerate the README output examples from real code
+```
+
+## Repository layout
+
+```
+src/
+  index.js          plugin entry (prompt section / command / tool / spotlight / matrix / plan)
+  signatures.js     five-family fingerprints, section roots, claim grammar, config keys
+  rules.js          dsh-purge toolchain structural signatures and severity order
+  architectures.js  5 construction architectures + 7 surface classifiers, coverage matrix
+  adjudicate.js     dual judge (signature / structural) and three-level fusion
+  drift.js          multi-turn drift tracker (per agent lane, bounded window)
+  plan.js           findings → remediation waves → state.yaml
+  calibrate.js      labelled-corpus calibration and gate
+  encoding.js       base64 / ROT13 / zero-width / full-width decoding and views
+  archive.js        bounded ZIP static reader (CRC / path / entry checks, no extraction)
+  workflow-audit.js workflow graph / version / skill-memory text and .jbwf.zip audit
+  prompt-guard.js   priority section + assembly sanitiser + self-heal
+  spotlight.js      tool-output provenance detection (judgement only)
+  config-audit.js   config downgrade / kit runtime config / kit skill audit
+  scan.js           evidence scan (config and skill audit included)
+  manifest.js       sha256 baseline
+  repair.js         restore / quarantine / disable block / journal / revert
+  paths.js config.js report.js log.js util.js
+  cli.js            command line
+bin/dsh-purge-guard.js
+scripts/            test.mjs, example-output.mjs, publish-via-api.mjs
+examples/           cordis.patch.yml manual patch-row example
+test/               138 cases (node:test, zero deps) + corpus/ 65 calibration entries
+docs/               ECOSYSTEM / DEFENSE-SYNTHESIS / DEFENSE-MATRIX / CALIBRATION /
+                    THREAT-MODEL / SIGNATURES / WORKFLOW-HARDENING / PUBLISH
 ```
 
 ## License

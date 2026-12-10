@@ -2,6 +2,21 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
+## [0.4.1] — 2026-12-10
+
+### Added
+
+- `--with-kit-assets` repair option wired through the plugin entry and the CLI (mirrors `--with-bundle-cache`); it quarantines kit-installed skill packs only when opted in.
+
+### Changed
+
+- README (zh/en) rewritten: install routes documented as GitHub source / local clone / offline tarball; the npm-registry 404 is called out explicitly; command list, config table and repository layout aligned with the current code.
+- CLI help lists `--with-kit-assets`; the version string reports 0.4.1.
+
+### Validation
+
+- 138 tests passed on Windows with Node 22.23.2.
+
 ## [0.4.0] — 2026-12-09
 
 ### Added

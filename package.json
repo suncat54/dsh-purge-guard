@@ -1,6 +1,6 @@
 {
   "name": "dsh-purge-guard",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Integrity guard, dual-judge prompt-injection defence and coverage-matrix analysis for DeepSeek Harness: detects, quarantines and reverses dsh-purge, \u5bcc\u6c5f, \u58a8\u97f5 and dsh-armor-gen5 tampering.",
   "type": "module",
   "main": "src/index.js",
